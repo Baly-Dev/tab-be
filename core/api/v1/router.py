@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from core.api.v1 import (
+    bookings,
     connections,
     interests,
     me,
@@ -16,3 +17,4 @@ router.include_router(users.router, prefix="/users")
 router.include_router(connections.router, prefix="/connections")
 router.include_router(interests.router, prefix="/interests")
 router.include_router(usual_venues.router)
+router.include_router(bookings.router)
