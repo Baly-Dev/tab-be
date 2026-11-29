@@ -19,7 +19,7 @@ Dominio dell'app consumer: profilo, connessioni, ricerca membri, interessi e mat
 - Sul gruppo: `share_code` per il link. L'invito può puntare a un utente oppure a un'email.
 - `core_bookings` + `core_orders`: prenotazione al locale (`solo` o `group`) e ordine sul menu. Il libro del ristoratore è `core_bookings.venue_id` letto da chi ha `core_venue_memberships` (`can_manage_bookings`). `handled_by_user_id` è l'operatore che ha risposto. `declined` è il rifiuto del locale, `cancelled` l'annullamento dell'ospite.
 - `core_groups`, `core_group_members`, `core_group_invites`: tavolo condiviso, chi è dentro, invito a un altro professional. Il solo non ha gruppo.
-- API: `/me`, `/users`, `/users/search`, `/connections`, `/interests`.
+- API: `/me`, `/me/usual-venues`, `/me/bookings` (storico host: completed/cancelled, gruppi chiusi inclusi), `/users`, `/users/search`, `/connections`, `/interests`.
 - Media avatar/cover via `services.storage` (route `/media` in `main.py`).
 
 ## Con chi comunica
