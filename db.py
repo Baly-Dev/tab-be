@@ -8,7 +8,6 @@ ORM shim: ``Base`` + modelli per Alembic e import legacy ``from db import …``.
 
 import auth.models  # noqa: F401 — registra i mapper Auth su ``Base.metadata``.
 import core.models  # noqa: F401 — registra i mapper Core su ``Base.metadata``.
-
 from auth.models import (
     AuthPasswordResetToken,
     AuthRefreshToken,
@@ -25,27 +24,28 @@ from config.constants import (
 )
 from config.db import Base
 from core.models import (
-    CoreVenueShift,
-    CoreVenueShiftOverride,
     CoreBooking,
     CoreGroup,
     CoreGroupInvite,
     CoreGroupMember,
     CoreInterest,
     CoreInterestCategory,
+    CoreOrder,
     CoreOrganization,
     CoreOrganizationAffiliation,
     CoreProfile,
-    CoreOrder,
     CoreProfileConnection,
     CoreUserInterest,
     CoreUserRole,
+    CoreUsualVenue,
     CoreVenue,
     CoreVenueImage,
     CoreVenueMembership,
     CoreVenueMenu,
     CoreVenueMenuImage,
     CoreVenueMenuWindow,
+    CoreVenueShift,
+    CoreVenueShiftOverride,
 )
 from core.utils.connections import ordered_profile_connection_pair
 
@@ -73,6 +73,7 @@ __all__ = [
     "CoreProfileConnection",
     "CoreUserInterest",
     "CoreUserRole",
+    "CoreUsualVenue",
     "CoreVenue",
     "CoreVenueImage",
     "CoreVenueMembership",

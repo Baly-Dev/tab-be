@@ -12,7 +12,6 @@ from auth.models.user import AuthUser
 from auth.models.webauthn_credential import AuthWebAuthnCredential
 from auth.utils.invites import count_signup_invites
 from auth.utils.registration import is_registration_complete
-from core.utils.roles import load_user_roles
 from config.constants import ConnectionStatus
 from core.models.connection import CoreProfileConnection
 from core.models.interest import CoreInterest
@@ -25,6 +24,7 @@ from core.schemas.me import (
     MeProfileResponse,
     MeResponse,
 )
+from core.utils.roles import load_user_roles
 from services.storage import public_asset_url
 
 
@@ -33,12 +33,13 @@ async def build_me_response(db: AsyncSession, user: AuthUser) -> MeResponse:
     profile_row = await db.get(CoreProfile, user.id)
     profile = _profile_to_schema(profile_row) if profile_row is not None else None
 
-    interest_rows = await db.execute(
+    result = await db.execute(
         select(CoreInterest.id, CoreInterest.name)
         .join(CoreUserInterest, CoreUserInterest.interest_id == CoreInterest.id)
         .where(CoreUserInterest.user_id == user.id)
         .order_by(CoreInterest.sort_order, CoreInterest.name)
-    ).all()
+    )
+    interest_rows = result.all()
     interests = [MeInterestItem(id=row.id, name=str(row.name)) for row in interest_rows]
 
     social_rows = (await db.scalars(
@@ -68,7 +69,7 @@ async def build_me_response(db: AsyncSession, user: AuthUser) -> MeResponse:
         username=str(user.username),
         status=user.status.value,
         referral_code=str(user.referral_code),
-        invites_count=count_signup_invites(db, user.id),
+        invites_count=await count_signup_invites(db, user.id),
         has_password=user.has_password,
         has_passkeys=has_passkeys,
         email_verified_at=user.email_verified_at,
@@ -76,7 +77,7 @@ async def build_me_response(db: AsyncSession, user: AuthUser) -> MeResponse:
         roles=await load_user_roles(db, user.id),
         linked_providers=linked_providers,
         linked_accounts=linked_accounts,
-        connections=_load_connections_summary(db, user.id),
+        connections=await _load_connections_summary(db, user.id),
         interests=interests,
         profile=profile,
         created_at=user.created_at,
@@ -122,11 +123,12 @@ async def _load_connections_summary(db: AsyncSession, user_id: uuid.UUID) -> MeC
         CoreProfileConnection.user_low_id == user_id,
         CoreProfileConnection.user_high_id == user_id,
     )
-    rows = await db.execute(
+    result = await db.execute(
         select(CoreProfileConnection.status, func.count())
         .where(pair_filter)
         .group_by(CoreProfileConnection.status)
-    ).all()
+    )
+    rows = result.all()
     counts: dict[ConnectionStatus, int] = {}
     for status, count in rows:
         key = status if isinstance(status, ConnectionStatus) else ConnectionStatus(str(status))

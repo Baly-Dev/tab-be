@@ -49,6 +49,11 @@ class Settings(RateLimitEnvMixin, BaseSettings):
     # APP
     app_env: Literal["local", "development", "staging", "production"] = "local"
     log_level: str = Field(default="INFO", validation_alias="LOG_LEVEL")
+    cors_origins: str = Field(
+        default="",
+        validation_alias="CORS_ORIGINS",
+        description="Origini consentite, separate da virgola. Vuoto = nessun CORS.",
+    )
 
     # SENTRY
     sentry_dsn: str = Field(default="", validation_alias="SENTRY_DSN")

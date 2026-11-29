@@ -1,5 +1,5 @@
-# Stack locale di tab-be. Le porte host sono sfalsate rispetto a tn-be
-# così i due progetti possono stare accesi insieme.
+# Stack solo di tab-be. Per API + client insieme usa ../tab-deploy.
+# Non avviare i due compose in parallelo: condividono le porte 5433 e 6380.
 
 services:
   tab-redis:

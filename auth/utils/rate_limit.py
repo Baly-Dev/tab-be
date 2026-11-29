@@ -119,7 +119,7 @@ async def enforce_ip_limit(request: Request, name: str) -> None:
     await _hit_or_raise(policy, f"{name}:ip", ip, window)
 
 
-async def require_ip_limit(name: str):
+def require_ip_limit(name: str):
     """FastAPI dependency for a named IP window."""
 
     async def _dependency(request: Request) -> None:
