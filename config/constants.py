@@ -2,6 +2,9 @@
 
 import enum
 
+MIN_GROUP_PARTY_SIZE = 2
+MAX_PARTY_SIZE = 15
+
 
 class UserStatus(enum.Enum):
     ACTIVE = "active"
@@ -13,6 +16,7 @@ class UserStatus(enum.Enum):
 class OAuthProvider(str, enum.Enum):
     GOOGLE = "google"
     LINKEDIN = "linkedin"
+    APPLE = "apple"
 
 
 class ConnectionStatus(enum.Enum):
@@ -42,12 +46,33 @@ class VenueStatus(str, enum.Enum):
 
 
 class VenuePriceBand(str, enum.Enum):
-    """Fascia prezzo stile OpenTable (``$`` … ``$$$$``)."""
+    """Fascia 1–4 sul prezzo medio a coperta (TheFork / OpenTable).
+
+    OpenTable: costo medio del pasto per una persona, escluse bevande alcoliche,
+    tasse e mancia. TheFork: ``averagePrice`` / ``priceRangeLevel`` 1–4.
+
+    Soglie euro (filtri TheFork IT/FR): ``<20``, ``20–40``, ``40–60``, ``≥60``.
+    """
 
     MODEST = "1"
     MODERATE = "2"
     EXPENSIVE = "3"
     VERY_EXPENSIVE = "4"
+
+
+class VenueCuisineKind(str, enum.Enum):
+    """Tipo di cucina sul locale. ``primary_cuisine`` resta l'etichetta libera."""
+
+    ITALIAN = "italian"
+    MILANESE = "milanese"
+    SEAFOOD = "seafood"
+    BOWL = "bowl"
+    CONTEMPORARY = "contemporary"
+    PIZZA = "pizza"
+    MEAT = "meat"
+    VEGETARIAN = "vegetarian"
+    MEDITERRANEAN = "mediterranean"
+    ASIAN = "asian"
 
 
 class VenueMenuKind(str, enum.Enum):
@@ -175,3 +200,14 @@ class NotificationType(str, enum.Enum):
     CONNECTION_REQUEST = "connection_request"
     CONNECTION_ACCEPTED = "connection_accepted"
     PROFILE_INCOMPLETE = "profile_incomplete"
+    TAB_INVITE = "tab_invite"
+    BOOKING_CONFIRMED = "booking_confirmed"
+    BOOKING_CANCELLED = "booking_cancelled"
+    WELCOME = "welcome"
+
+
+class PushPlatform(str, enum.Enum):
+    """Piattaforma device registrato per push FCM."""
+
+    IOS = "ios"
+    ANDROID = "android"

@@ -175,9 +175,9 @@ class Settings(RateLimitEnvMixin, BaseSettings):
         description="Redirect URI registrata in Google Cloud (callback backend).",
     )
     google_oauth_frontend_callback_url: str = Field(
-        default="http://localhost:3000/auth/google/callback",
+        default="tab://auth/oauth/callback",
         validation_alias="GOOGLE_OAUTH_FRONTEND_CALLBACK_URL",
-        description="Dopo OAuth, redirect browser con handoff monouso nel fragment.",
+        description="Dopo OAuth, redirect browser con handoff monouso nel fragment (app: tab://auth/oauth/callback).",
     )
     google_oauth_state_expire_minutes: int = Field(
         default=10,
@@ -196,13 +196,41 @@ class Settings(RateLimitEnvMixin, BaseSettings):
         description="Redirect URI registrata in LinkedIn Developer App (callback backend).",
     )
     linkedin_oauth_frontend_callback_url: str = Field(
-        default="http://localhost:3000/auth/linkedin/callback",
+        default="tab://auth/oauth/callback",
         validation_alias="LINKEDIN_OAUTH_FRONTEND_CALLBACK_URL",
-        description="Dopo OAuth LinkedIn, redirect browser con handoff monouso nel fragment.",
+        description="Dopo OAuth LinkedIn, redirect browser con handoff monouso nel fragment (app: tab://auth/oauth/callback).",
     )
     linkedin_oauth_state_expire_minutes: int = Field(
         default=10,
         validation_alias="LINKEDIN_OAUTH_STATE_EXPIRE_MINUTES",
+    )
+
+    # APPLE OAUTH (Sign in with Apple — Services ID + chiave .p8)
+    apple_oauth_client_id: str = Field(
+        default="",
+        validation_alias="APPLE_OAUTH_CLIENT_ID",
+        description="Services ID (web) o Bundle ID (native).",
+    )
+    apple_oauth_team_id: str = Field(default="", validation_alias="APPLE_OAUTH_TEAM_ID")
+    apple_oauth_key_id: str = Field(default="", validation_alias="APPLE_OAUTH_KEY_ID")
+    apple_oauth_private_key: str = Field(
+        default="",
+        validation_alias="APPLE_OAUTH_PRIVATE_KEY",
+        description="PEM della chiave .p8 (\\n ammessi nella stringa env).",
+    )
+    apple_oauth_redirect_uri: str = Field(
+        default="http://127.0.0.1:8000/api/v1/auth/apple/callback",
+        validation_alias="APPLE_OAUTH_REDIRECT_URI",
+        description="Redirect URI registrata in Apple Developer (callback backend).",
+    )
+    apple_oauth_frontend_callback_url: str = Field(
+        default="tab://auth/oauth/callback",
+        validation_alias="APPLE_OAUTH_FRONTEND_CALLBACK_URL",
+        description="Dopo OAuth Apple, redirect browser con handoff monouso nel fragment (app: tab://auth/oauth/callback).",
+    )
+    apple_oauth_state_expire_minutes: int = Field(
+        default=10,
+        validation_alias="APPLE_OAUTH_STATE_EXPIRE_MINUTES",
     )
 
     # WEBAUTHN / PASSKEYS (RP ID = hostname del frontend che l'utente vede)
@@ -342,6 +370,13 @@ class Settings(RateLimitEnvMixin, BaseSettings):
         default="",
         validation_alias="BREVO_CRM_LIST_IDS",
         description="ID liste Brevo (virgola) per i contatti CRM; vuoto = tutti i contatti account.",
+    )
+
+    # PUSH (FCM legacy HTTP — https://fcm.googleapis.com/fcm/send)
+    fcm_server_key: str = Field(
+        default="",
+        validation_alias="FCM_SERVER_KEY",
+        description="Server key Firebase Cloud Messaging. Vuoto = solo log, nessun invio.",
     )
 
     # MEDIA / OBJECT STORAGE

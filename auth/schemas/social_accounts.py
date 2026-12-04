@@ -9,7 +9,7 @@ from config import OAuthProvider
 
 class UnlinkSocialAccountResponse(BaseModel):
     disconnected: bool = True
-    provider: str = Field(description="Provider scollegato (google | linkedin).")
+    provider: str = Field(description="Provider scollegato (google | linkedin | apple).")
 
 
 class LinkSocialAuthorizeResponse(BaseModel):

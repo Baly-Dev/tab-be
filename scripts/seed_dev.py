@@ -1,12 +1,13 @@
-"""Seed locale: un professionista attivo per provare login e GET /me.
+"""Seed locale: Elena Ferri più il dataset di catalogo (`seed_catalog`).
 
 Account
     email     elena.ferri@example.com
     username  elenaferri
     password  DEV_SEED_PASSWORD, oppure Tab-seed-1 se la variabile manca
 
-La password viene riallineata a ogni esecuzione. Il profilo si compila solo
-alla creazione, così un riavvio non cancella le modifiche fatte da PATCH /me.
+La password di Elena viene riallineata a ogni esecuzione. Il profilo si compila
+solo alla creazione, così un riavvio non cancella le modifiche da PATCH /me.
+Il catalogo (professional, locali, gruppi) è idempotente e non tocca admin.
 """
 
 from __future__ import annotations
@@ -87,9 +88,7 @@ async def _ensure_username_free(session: AsyncSession) -> None:
 
 
 async def _ensure_referral_free(session: AsyncSession) -> None:
-    taken = await session.scalar(
-        select(AuthUser.id).where(AuthUser.referral_code == REFERRAL_CODE)
-    )
+    taken = await session.scalar(select(AuthUser.id).where(AuthUser.referral_code == REFERRAL_CODE))
     if taken is not None:
         raise SystemExit(f"referral {REFERRAL_CODE} è già di un altro account")
 
@@ -114,9 +113,7 @@ def _fill_profile(profile: CoreProfile) -> None:
     profile.residence_city = "Milano"
     profile.office_city = "Milano"
     profile.office_neighborhood = "Porta Nuova"
-    profile.bio = (
-        "Tra Porta Nuova e Brera per pranzi curati ma puntuali con founder e advisor."
-    )
+    profile.bio = "Tra Porta Nuova e Brera per pranzi curati ma puntuali con founder e advisor."
     profile.current_company_name = "Studio Ferri & Associati"
     profile.current_job_position = "Partner"
     profile.linkedin_url = "https://www.linkedin.com/in/elena-ferri-legal"
@@ -129,14 +126,24 @@ def _fill_profile(profile: CoreProfile) -> None:
 
 
 async def _main() -> None:
+    password: str | None = None
+    catalog: dict[str, int] = {}
     try:
         password = await seed()
+        import seed_catalog
+
+        async with async_session_scope() as session:
+            catalog = await seed_catalog.seed(session)
     finally:
         await get_async_engine().dispose()
     if password is None:
         return
     print(f"account pronto: {EMAIL}")
     print(f"password: {password}")
+    if catalog:
+        print("catalog seed:")
+        for key, value in catalog.items():
+            print(f"  {key}: {value} new")
 
 
 if __name__ == "__main__":

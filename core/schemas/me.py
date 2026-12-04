@@ -83,7 +83,7 @@ class MeResponse(BaseModel):
     roles: list[str]
     linked_providers: list[str] = Field(
         default_factory=list,
-        description="Provider OAuth collegati (es. google, linkedin).",
+        description="Provider OAuth collegati (es. google, linkedin, apple).",
     )
     linked_accounts: list[LinkedAccountItem] = Field(
         default_factory=list,

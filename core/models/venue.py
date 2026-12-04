@@ -20,7 +20,13 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
-from config.constants import SubscriptionStatus, VenuePriceBand, VenueStaffRole, VenueStatus
+from config.constants import (
+    SubscriptionStatus,
+    VenueCuisineKind,
+    VenuePriceBand,
+    VenueStaffRole,
+    VenueStatus,
+)
 from config.db import Base
 
 
@@ -36,6 +42,14 @@ class CoreVenue(Base):
     summary = Column(Text, nullable=True)
     description = Column(Text, nullable=True)
     primary_cuisine = Column(Text, nullable=True)
+    cuisine_kind = Column(
+        Enum(
+            VenueCuisineKind,
+            name="venue_cuisine_kind",
+            values_callable=lambda obj: [m.value for m in obj],
+        ),
+        nullable=True,
+    )
     price_band = Column(
         Enum(
             VenuePriceBand,

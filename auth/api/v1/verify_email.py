@@ -96,7 +96,14 @@ async def verify_email(
             str(user.email),
             first_name,
         )
+        background_tasks.add_task(_welcome_push_task, str(user.id))
     return VerifyEmailResponse(status=verify_status, **token_response.model_dump())
+
+
+async def _welcome_push_task(user_id: str) -> None:
+    from notifications.services.hooks import notify_welcome
+
+    await notify_welcome(uuid.UUID(user_id))
 
 
 @router.post("/resend-verification-email", response_model=ResendVerificationResponse)

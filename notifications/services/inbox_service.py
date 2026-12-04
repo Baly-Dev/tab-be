@@ -1,0 +1,58 @@
+"""Lettura inbox in-app paginata."""
+
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.utils.cursor_pagination import clamp_limit, paginate_slice
+from notifications.models.notification import Notification
+from notifications.schemas.inbox import NotificationItem, NotificationListResponse
+from notifications.services.copy import render_push_copy
+
+
+def _item_key(item: NotificationItem) -> tuple:
+    return (item.created_at, item.id)
+
+
+async def list_inbox(
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    limit: int | None,
+    cursor: str | None,
+    locale: str | None = None,
+) -> NotificationListResponse:
+    rows = list(
+        (
+            await db.scalars(
+                select(Notification)
+                .where(Notification.user_id == user_id)
+                .order_by(Notification.created_at.desc(), Notification.id.desc())
+            )
+        ).all()
+    )
+    items = [_to_item(row, locale=locale) for row in rows]
+    page_limit = clamp_limit(limit)
+    page, next_cursor, has_more = paginate_slice(
+        items,
+        limit=page_limit,
+        cursor=cursor,
+        key=_item_key,
+        descending=True,
+    )
+    return NotificationListResponse(items=page, next_cursor=next_cursor, has_more=has_more)
+
+
+def _to_item(row: Notification, *, locale: str | None) -> NotificationItem:
+    payload = row.payload if isinstance(row.payload, dict) else {}
+    title, body = render_push_copy(row.type, payload, locale=locale)
+    return NotificationItem(
+        id=row.id,
+        title=title,
+        body=body,
+        created_at=row.created_at,
+        read=bool(row.read),
+    )

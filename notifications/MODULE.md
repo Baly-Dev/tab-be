@@ -1,10 +1,17 @@
 # Notifications
 
-Scaffolding vuoto. Inbox in-app e push Flutter verranno ridisegnati.
+Inbox in-app + push FCM V1 (testi semplici, ottimizzazione copy in seguito).
 
-## A cosa servirà
+## Eventi push V1
 
-Eventi prodotto (connessioni, onboarding, ecc.) con persistenza e/o canali push.
+- Invito a un TAB (`tab_invite`)
+- Prenotazione confermata / annullata (`booking_confirmed`, `booking_cancelled`)
+- Benvenuto su TAB (`welcome`)
+- Richiesta di follow / accettazione (`connection_request`, `connection_accepted`)
+
+## Env
+
+- `FCM_SERVER_KEY` — chiave server Firebase; vuota = persistenza inbox + log senza invio push
 
 ## Struttura
 
