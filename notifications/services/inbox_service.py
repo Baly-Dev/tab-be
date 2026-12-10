@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.utils.cursor_pagination import clamp_limit, paginate_slice
 from notifications.models.notification import Notification
+from notifications.errors import NotificationNotFoundError
 from notifications.schemas.inbox import NotificationItem, NotificationListResponse
 from notifications.services.copy import render_push_copy
 
@@ -44,6 +46,30 @@ async def list_inbox(
         descending=True,
     )
     return NotificationListResponse(items=page, next_cursor=next_cursor, has_more=has_more)
+
+
+async def mark_inbox_read(
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    notification_id: uuid.UUID,
+    locale: str | None = None,
+) -> NotificationItem:
+    """Segna una notifica come letta per il destinatario."""
+    row = await db.scalar(
+        select(Notification).where(
+            Notification.id == notification_id,
+            Notification.user_id == user_id,
+        )
+    )
+    if row is None:
+        raise NotificationNotFoundError
+    if not row.read:
+        row.read = True
+        row.read_at = datetime.now(UTC)
+        await db.commit()
+        await db.refresh(row)
+    return _to_item(row, locale=locale)
 
 
 def _to_item(row: Notification, *, locale: str | None) -> NotificationItem:
