@@ -50,7 +50,14 @@ async def consume_oauth_handoff(code: str) -> dict[str, Any] | None:
 
 
 def handoff_redirect_url(frontend_base: str, code: str) -> str:
-    """Put the code in the URL fragment so logs, proxies, and Referer never see it."""
+    """Return the FE redirect carrying the one-time handoff code.
+
+    HTTPS uses the fragment (not sent to origin servers). Custom schemes such as
+    ``tab://`` use a query param because iOS often drops fragments on deep links.
+    """
     parts = urlsplit(frontend_base.strip())
-    fragment = urlencode({"handoff": code})
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, fragment))
+    param = urlencode({"handoff": code})
+    if parts.scheme in ("http", "https"):
+        return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, param))
+    query = param if not parts.query else f"{parts.query}&{param}"
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
