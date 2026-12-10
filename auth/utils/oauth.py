@@ -28,6 +28,7 @@ from auth.utils.oauth_handoff import handoff_redirect_url, issue_oauth_handoff
 from auth.utils.registration import is_registration_complete
 from auth.utils.session import build_token_response
 from auth.utils.tokens import _require_secret
+from auth.utils.referral_code import generate_unique_referral_code
 from auth.utils.username import generate_unique_username
 from config import AppRole, OAuthProvider, UserStatus
 from core.models.profile import CoreProfile
@@ -269,6 +270,7 @@ async def resolve_user_from_social_profile(
             first_name=profile.given_name,
             last_name=profile.family_name,
         ),
+        referral_code=await generate_unique_referral_code(db),
         password_hash=None,
         status=UserStatus.PENDING,
         email_verified_at=datetime.now(tz=UTC) if profile.email_verified else None,

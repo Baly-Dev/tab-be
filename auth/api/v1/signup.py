@@ -24,6 +24,7 @@ from auth.errors import (
 from auth.models.user import AuthUser
 from auth.schemas.signup import SignupRequest, SignupResponse
 from auth.utils import hash_password
+from auth.utils.referral_code import generate_unique_referral_code
 from auth.utils.username import generate_unique_username
 from auth.utils.helpers import bearer_scheme, user_from_access_token
 from auth.utils.invites import connect_signup_inviter, resolve_inviter_id
@@ -233,6 +234,7 @@ async def signup(
             first_name=body.first_name,
             last_name=body.last_name,
         ),
+        referral_code=await generate_unique_referral_code(db),
         password_hash=hash_password(body.password),
         status=UserStatus.PENDING,
         invited_by_id=invited_by_id,

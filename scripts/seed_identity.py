@@ -2,37 +2,33 @@
 
 from __future__ import annotations
 
-# email, username, referral, first_name, last_name
-TAB_TEAM_ACCOUNTS: tuple[tuple[str, str, str, str, str], ...] = (
+# email, username, first_name, last_name
+TAB_TEAM_ACCOUNTS: tuple[tuple[str, str, str, str], ...] = (
     (
         "kevin.coulibaly@tabapp.net",
         "kevincoulibaly",
-        "KEVINCOU",
         "Kevin",
         "Coulibaly",
     ),
     (
         "francesco.placanica@tabapp.net",
         "francescoplacanica",
-        "FRAPLA01",
         "Francesco",
         "Placanica",
     ),
     (
         "filippo.lamalfa@tabapp.net",
         "filippolamalfa",
-        "FILPLA01",
         "Filippo",
         "La Malfa",
     ),
 )
 
 # + company, job, residence_city (compilati solo alla creazione profilo)
-TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
+TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str], ...] = (
     (
         "sofia.rossi@tabapp.net",
         "sofiarossi",
-        "SOFIAR01",
         "Sofia",
         "Rossi",
         "Intesa Sanpaolo",
@@ -42,7 +38,6 @@ TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
     (
         "marco.ferrari@tabapp.net",
         "marcoferrari",
-        "MARFER01",
         "Marco",
         "Ferrari",
         "Deloitte",
@@ -52,7 +47,6 @@ TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
     (
         "giulia.conti@tabapp.net",
         "giuliaconti",
-        "GIUCON01",
         "Giulia",
         "Conti",
         "BCG",
@@ -62,7 +56,6 @@ TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
     (
         "luca.bianchi@tabapp.net",
         "lucabianchi",
-        "LUCBIA01",
         "Luca",
         "Bianchi",
         "Satispay",
@@ -72,7 +65,6 @@ TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
     (
         "elena.romano@tabapp.net",
         "elenaromano",
-        "ELEROM01",
         "Elena",
         "Romano",
         "Luxottica",
@@ -82,7 +74,6 @@ TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
     (
         "andrea.galli@tabapp.net",
         "andreagalli",
-        "ANDGAL01",
         "Andrea",
         "Galli",
         "Amazon",
@@ -92,7 +83,6 @@ TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
     (
         "chiara.esposito@tabapp.net",
         "chiaraesposito",
-        "CHIESP01",
         "Chiara",
         "Esposito",
         "Generali",
@@ -102,7 +92,6 @@ TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
     (
         "matteo.costa@tabapp.net",
         "matteocosta",
-        "MATCOS01",
         "Matteo",
         "Costa",
         "Banca IFIS",
@@ -112,7 +101,6 @@ TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
     (
         "valentina.fontana@tabapp.net",
         "valentinafontana",
-        "VALFON01",
         "Valentina",
         "Fontana",
         "EY",
@@ -122,7 +110,6 @@ TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
     (
         "davide.lombardi@tabapp.net",
         "davidelombardi",
-        "DAVLOM01",
         "Davide",
         "Lombardi",
         "PwC",
@@ -132,7 +119,6 @@ TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
     (
         "federica.ricci@tabapp.net",
         "federicaricci",
-        "FEDRIC01",
         "Federica",
         "Ricci",
         "Moncler",
@@ -142,11 +128,31 @@ TAB_DEMO_ACCOUNTS: tuple[tuple[str, str, str, str, str, str, str, str], ...] = (
     (
         "simone.moretti@tabapp.net",
         "simonemoretti",
-        "SIMMOR01",
         "Simone",
         "Moretti",
         "Reply",
         "Solution Architect",
         "Milano",
     ),
+)
+
+# Codici invito leggibili usati prima del passaggio a random (migrazione seed).
+LEGACY_SEED_REFERRAL_CODES: frozenset[str] = frozenset(
+    {
+        "KEVINCOU",
+        "FRAPLA01",
+        "FILPLA01",
+        "SOFIAR01",
+        "MARFER01",
+        "GIUCON01",
+        "LUCBIA01",
+        "ELEROM01",
+        "ANDGAL01",
+        "CHIESP01",
+        "MATCOS01",
+        "VALFON01",
+        "DAVLOM01",
+        "FEDRIC01",
+        "SIMMOR01",
+    }
 )

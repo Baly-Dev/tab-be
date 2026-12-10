@@ -1,0 +1,1 @@
+"""Landing HTML per link condivisi (Open Graph + redirect verso l'app)."""

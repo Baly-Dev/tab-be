@@ -36,6 +36,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.utils.passwords import hash_password
+from auth.utils.referral_code import generate_unique_referral_code
 from config.db.async_session import async_session_scope, get_async_engine
 from config.constants import ConnectionStatus
 from core.utils.connections import (
@@ -44,7 +45,11 @@ from core.utils.connections import (
     get_connection_between,
 )
 from db import AppRole, AuthUser, CoreProfile, CoreUserRole, UserStatus
-from seed_identity import TAB_DEMO_ACCOUNTS, TAB_TEAM_ACCOUNTS
+from seed_identity import (
+    LEGACY_SEED_REFERRAL_CODES,
+    TAB_DEMO_ACCOUNTS,
+    TAB_TEAM_ACCOUNTS,
+)
 
 DEFAULT_PASSWORD = "Tab-seed-1"
 KEVIN_EMAIL = TAB_TEAM_ACCOUNTS[0][0]
@@ -131,15 +136,15 @@ async def _ensure_account(
     account: tuple[str, ...],
     password: str,
 ) -> None:
-    email, username, referral, first_name, last_name = account[:5]
-    company = account[5] if len(account) > 5 else None
-    job = account[6] if len(account) > 6 else None
-    city = account[7] if len(account) > 7 else None
+    email, username, first_name, last_name = account[:4]
+    company = account[4] if len(account) > 4 else None
+    job = account[5] if len(account) > 5 else None
+    city = account[6] if len(account) > 6 else None
 
     user = await session.scalar(select(AuthUser).where(AuthUser.email == email))
     if user is None:
         await _ensure_username_free(session, username)
-        await _ensure_referral_free(session, referral)
+        referral = await generate_unique_referral_code(session)
         user = AuthUser(
             email=email,
             username=username,
@@ -156,6 +161,11 @@ async def _ensure_account(
     else:
         user.password_hash = hash_password(password)
         user.status = UserStatus.ACTIVE
+        if user.referral_code in LEGACY_SEED_REFERRAL_CODES:
+            user.referral_code = await generate_unique_referral_code(
+                session,
+                exclude_user_id=user.id,
+            )
         if user.email_verified_at is None:
             user.email_verified_at = datetime.now(UTC)
         profile = await session.get(CoreProfile, user.id)
@@ -192,12 +202,6 @@ async def _ensure_username_free(session: AsyncSession, username: str) -> None:
     taken = await session.scalar(select(AuthUser.id).where(AuthUser.username == username))
     if taken is not None:
         raise SystemExit(f"username {username} è già di un altro account")
-
-
-async def _ensure_referral_free(session: AsyncSession, referral: str) -> None:
-    taken = await session.scalar(select(AuthUser.id).where(AuthUser.referral_code == referral))
-    if taken is not None:
-        raise SystemExit(f"referral {referral} è già di un altro account")
 
 
 async def _lookup_user_id(session: AsyncSession, email: str) -> uuid.UUID | None:
