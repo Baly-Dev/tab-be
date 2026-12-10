@@ -21,7 +21,12 @@ if [ "${SEED_AUTO_RUN:-false}" = "true" ]; then
   python scripts/seed_dev.py
 fi
 
+# Railway (and similar) inject PORT; never hardcode 8000 when args come from image CMD.
+_listen_port="${PORT:-8000}"
 if [ $# -eq 0 ]; then
-  exec uvicorn main:app --host 0.0.0.0 --port "${PORT:-8000}"
+  exec uvicorn main:app --host 0.0.0.0 --port "$_listen_port"
+fi
+if [ "$1" = "uvicorn" ]; then
+  exec uvicorn main:app --host 0.0.0.0 --port "$_listen_port"
 fi
 exec "$@"
