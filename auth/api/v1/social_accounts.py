@@ -18,6 +18,7 @@ from auth.utils.helpers import AuthenticatedUser
 from auth.utils.login_methods import count_login_methods
 from config import OAuthProvider
 from config.db import get_async_db
+from services.apple_oauth import AppleOAuthService, get_apple_oauth_service
 from services.google_oauth import GoogleOAuthService, get_google_oauth_service
 from services.linkedin_oauth import LinkedInOAuthService, get_linkedin_oauth_service
 
@@ -26,6 +27,7 @@ router = APIRouter(prefix="/social-accounts")
 _PROVIDER_LABELS = {
     OAuthProvider.GOOGLE: "Google",
     OAuthProvider.LINKEDIN: "LinkedIn",
+    OAuthProvider.APPLE: "Apple",
 }
 
 
@@ -39,14 +41,17 @@ def authorize_social_link(
     user: AuthenticatedUser,
     google: GoogleOAuthService = Depends(get_google_oauth_service),
     linkedin: LinkedInOAuthService = Depends(get_linkedin_oauth_service),
+    apple: AppleOAuthService = Depends(get_apple_oauth_service),
 ) -> LinkSocialAuthorizeResponse:
     """Restituisce URL provider e ``state`` (JWT con user id). Il FE reindirizza il browser."""
     label = _PROVIDER_LABELS[provider]
     try:
         if provider is OAuthProvider.GOOGLE:
             payload = google.build_link_authorize_payload(user.id)
-        else:
+        elif provider is OAuthProvider.LINKEDIN:
             payload = linkedin.build_link_authorize_payload(user.id)
+        else:
+            payload = apple.build_link_authorize_payload(user.id)
     except OAuthSignInError as exc:
         raise http_error_from_oauth(exc, provider_label=label)
     return LinkSocialAuthorizeResponse(

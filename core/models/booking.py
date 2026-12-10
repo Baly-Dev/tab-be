@@ -105,15 +105,12 @@ class CoreBooking(Base):
 
     @property
     def is_open(self) -> bool:
-        return self.status in {BookingStatus.DRAFT, BookingStatus.REQUESTED, BookingStatus.CONFIRMED}
+        return self.status in {BookingStatus.DRAFT, BookingStatus.CONFIRMED}
 
     @property
     def is_visible_to_venue(self) -> bool:
         """Il locale non vede le bozze: solo ciò che l'ospite ha inviato o già chiuso."""
         return self.status != BookingStatus.DRAFT
-
-    def request(self) -> None:
-        self.status = BookingStatus.REQUESTED
 
     def confirm(self) -> None:
         self.status = BookingStatus.CONFIRMED
@@ -126,6 +123,10 @@ class CoreBooking(Base):
 
     def cancel(self) -> None:
         self.status = BookingStatus.CANCELLED
+
+    def mark_no_show(self) -> None:
+        """Segnalazione del locale: l'ospite non si è presentato."""
+        self.status = BookingStatus.NO_SHOW
 
     def mark_handled(self, staff_user_id: uuid.UUID, when: datetime) -> None:
         """Operatore del locale che ha confermato, rifiutato o chiuso la prenotazione."""

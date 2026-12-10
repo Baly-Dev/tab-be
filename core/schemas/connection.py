@@ -25,6 +25,8 @@ class ConnectionPeerResponse(BaseModel):
     first_name: str | None = None
     last_name: str | None = None
     avatar_url: PublicMediaUrl = None
+    current_job_position: str | None = None
+    residence_city: str | None = None
     is_connector: bool = False
 
 
@@ -44,3 +46,11 @@ class ConnectionListResponse(BaseModel):
 
     items: list[ConnectionResponse]
     total: int
+    next_cursor: str | None = Field(
+        default=None,
+        description="Cursore per la pagina successiva quando ``has_more`` è true.",
+    )
+    has_more: bool = Field(
+        default=False,
+        description="True se esistono altre connessioni oltre a questo blocco.",
+    )

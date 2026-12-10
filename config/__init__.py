@@ -6,6 +6,7 @@ from config.constants import (
     Gender,
     NotificationType,
     OAuthProvider,
+    PushPlatform,
     UserStatus,
 )
 from config.rate_limit import RateLimitPolicy, RateLimitWindow
@@ -17,6 +18,7 @@ __all__ = [
     "Gender",
     "NotificationType",
     "OAuthProvider",
+    "PushPlatform",
     "RateLimitPolicy",
     "RateLimitWindow",
     "Settings",

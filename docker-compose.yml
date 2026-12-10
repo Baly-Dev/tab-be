@@ -3,25 +3,28 @@
 
 services:
   tab-redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
     container_name: tab-redis
+    restart: unless-stopped
     ports:
-      - "${REDIS_PORT:-6380}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
+      start_period: 10s
 
   tab-db:
     image: postgres:16-alpine
     container_name: tab-db
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${DB_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
       POSTGRES_DB: ${DB_NAME:-tab_be}
     ports:
-      - "${DB_PORT:-5433}:5432"
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
     volumes:
       - tab_db_data:/var/lib/postgresql/data
     healthcheck:
@@ -29,12 +32,16 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+      start_period: 10s
 
   tab-be:
     build:
       context: .
       dockerfile: Dockerfile
+      target: runtime
     container_name: tab-be
+    # Image runs as uid 1001; bind-mounted source/storage stay host-owned.
+    user: "0:0"
     environment:
       DATABASE_URL: postgresql+psycopg://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@tab-db:5432/${DB_NAME:-tab_be}
       APP_ENV: ${APP_ENV:-local}
@@ -112,7 +119,7 @@ services:
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
       PGADMIN_CONFIG_SERVER_MODE: "False"
     ports:
-      - "${PGADMIN_PORT:-5051}:80"
+      - "127.0.0.1:${PGADMIN_PORT:-5051}:80"
     volumes:
       - tab_pgadmin_data:/var/lib/pgadmin
     depends_on:
@@ -120,7 +127,7 @@ services:
         condition: service_healthy
 
   redis-commander:
-    image: rediscommander/redis-commander:latest
+    image: rediscommander/redis-commander:1.2.4
     container_name: tab-redis-commander
     restart: unless-stopped
     environment:
@@ -128,7 +135,7 @@ services:
       HTTP_USER: ${REDIS_COMMANDER_USER:-admin}
       HTTP_PASSWORD: ${REDIS_COMMANDER_PASSWORD:-admin}
     ports:
-      - "${REDIS_COMMANDER_PORT:-8082}:8081"
+      - "127.0.0.1:${REDIS_COMMANDER_PORT:-8082}:8081"
     depends_on:
       tab-redis:
         condition: service_healthy

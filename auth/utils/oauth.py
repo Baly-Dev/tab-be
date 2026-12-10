@@ -138,17 +138,20 @@ def build_frontend_connected_accounts_url(
     error: str | None = None,
 ) -> str:
     """Redirect post-link verso Settings (senza token in query)."""
-    parsed = urlparse(frontend_callback_url.strip())
-    if parsed.scheme and parsed.netloc:
-        origin = f"{parsed.scheme}://{parsed.netloc}"
-    else:
-        origin = frontend_callback_url.strip().rstrip("/")
     params = {"provider": provider}
     if error:
         params["error"] = error
     else:
         params["linked"] = provider
-    return f"{origin}/settings/profile/connected-accounts?{urlencode(params)}"
+    query = urlencode(params)
+    parsed = urlparse(frontend_callback_url.strip())
+    if parsed.scheme not in ("http", "https"):
+        return f"tab://settings/oauth?{query}"
+    if parsed.scheme and parsed.netloc:
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+    else:
+        origin = frontend_callback_url.strip().rstrip("/")
+    return f"{origin}/settings/profile/connected-accounts?{query}"
 
 
 def oauth_link_error_code(exc: OAuthSignInError) -> str:
@@ -262,7 +265,7 @@ async def resolve_user_from_social_profile(
     user = AuthUser(
         email=profile.email,
         username=await generate_unique_username(
-            db, profile.email,
+            db,
             first_name=profile.given_name,
             last_name=profile.family_name,
         ),

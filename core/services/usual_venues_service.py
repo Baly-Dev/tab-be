@@ -18,7 +18,6 @@ from core.models.venue import CoreVenue
 from core.schemas.usual_venue import UsualVenueItem, UsualVenueListResponse
 
 _BOOKED = (
-    BookingStatus.REQUESTED,
     BookingStatus.CONFIRMED,
     BookingStatus.COMPLETED,
 )

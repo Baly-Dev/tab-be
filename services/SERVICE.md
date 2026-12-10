@@ -10,7 +10,7 @@ Un solo posto per Redis, Brevo, OAuth, storage file e immagini. I moduli di domi
 
 - `redis.py`: connessione, ping e chiusura nel lifecycle. Auth lo usa per refresh, handoff OAuth e rate limit.
 - `brevo.py` e `brevo_contacts.py`: email transazionali e liste CRM.
-- `google_oauth.py` e `linkedin_oauth.py`: scambio codice, stato CSRF, profilo e redirect con handoff.
+- `google_oauth.py`, `linkedin_oauth.py` e `apple_oauth.py`: scambio codice, stato CSRF, profilo e redirect con handoff.
 - `storage.py`, `uploads.py`, `images.py`: avatar e media in locale o su bucket S3/Railway.
 
 ## Con chi comunica

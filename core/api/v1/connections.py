@@ -26,6 +26,7 @@ from core.services.connection_service import (
     list_connections,
     request_connection,
 )
+from core.utils.cursor_pagination import clamp_limit
 
 router = APIRouter()
 
@@ -66,16 +67,29 @@ async def get_connections(
         alias="status",
         description="Filtra per stato: pending, accepted, blocked.",
     ),
+    limit: int | None = Query(
+        default=None,
+        ge=1,
+        le=50,
+        description="Dimensione pagina. Omesso: elenco completo (compatibilità).",
+    ),
+    cursor: str | None = Query(default=None, description="Cursore opaco dalla risposta precedente."),
 ) -> ConnectionListResponse:
     """Connessioni dell'utente autenticato."""
     try:
-        items = await list_connections(db, user, status=status_filter)
+        page_limit = clamp_limit(limit) if limit is not None else None
+        return await list_connections(
+            db,
+            user,
+            status=status_filter,
+            limit=page_limit,
+            cursor=cursor,
+        )
     except SQLAlchemyError as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"code": "internal_error", "message": "Unable to load connections"},
         ) from exc
-    return ConnectionListResponse(items=items, total=len(items))
 
 
 @router.post(

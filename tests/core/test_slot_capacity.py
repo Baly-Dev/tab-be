@@ -1,0 +1,57 @@
+from core.utils.slot_capacity import invite_seat_limits
+
+
+def test_reserved_party_caps_invites() -> None:
+    max_party, max_invitees, remaining_extra = invite_seat_limits(party_size=6)
+    assert max_party == 6
+    assert max_invitees == 5
+    assert remaining_extra == 0
+
+
+def test_convert_can_grow_to_fifteen() -> None:
+    max_party, max_invitees, remaining_extra = invite_seat_limits(
+        party_size=1,
+        grow=True,
+    )
+    assert max_party == 15
+    assert max_invitees == 14
+    assert remaining_extra == 14
+
+
+def test_party_size_never_exceeds_fifteen() -> None:
+    max_party, max_invitees, remaining_extra = invite_seat_limits(party_size=20)
+    assert max_party == 15
+    assert max_invitees == 14
+    assert remaining_extra == 0
+
+
+def test_slot_spare_grows_reserved_party() -> None:
+    max_party, max_invitees, remaining_extra = invite_seat_limits(
+        party_size=2,
+        occupied=6,
+        covers_total=12,
+    )
+    assert max_party == 8
+    assert max_invitees == 7
+    assert remaining_extra == 6
+
+
+def test_slot_full_blocks_growth() -> None:
+    max_party, _max_invitees, remaining_extra = invite_seat_limits(
+        party_size=3,
+        occupied=10,
+        covers_total=10,
+    )
+    assert max_party == 3
+    assert remaining_extra == 0
+
+
+def test_roster_held_above_party_size_counts_slot_spare() -> None:
+    max_party, _max_invitees, remaining_extra = invite_seat_limits(
+        party_size=2,
+        roster_held=4,
+        occupied=4,
+        covers_total=12,
+    )
+    assert max_party == 12
+    assert remaining_extra == 8

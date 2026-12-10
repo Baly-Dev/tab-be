@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 
 from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
 
 from config.db.async_session import get_async_engine
 from db import Base
@@ -15,6 +16,45 @@ async def bootstrap() -> None:
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS citext"))
         await conn.run_sync(Base.metadata.create_all)
+    async with engine.begin() as conn:
+        try:
+            await conn.execute(text("ALTER TYPE oauth_provider ADD VALUE IF NOT EXISTS 'apple'"))
+        except ProgrammingError:
+            pass
+        try:
+            await conn.execute(
+                text("ALTER TYPE booking_status ADD VALUE IF NOT EXISTS 'no_show'")
+            )
+        except ProgrammingError:
+            pass
+        try:
+            await conn.execute(
+                text(
+                    "UPDATE core_bookings SET status = 'confirmed' "
+                    "WHERE status::text = 'requested'"
+                )
+            )
+        except ProgrammingError:
+            pass
+        try:
+            await conn.execute(
+                text(
+                    "CREATE TYPE group_visibility AS ENUM ('private', 'public')"
+                ),
+            )
+        except ProgrammingError:
+            pass
+    async with engine.begin() as conn:
+        try:
+            await conn.execute(
+                text(
+                    "ALTER TABLE core_groups "
+                    "ADD COLUMN IF NOT EXISTS visibility VARCHAR(16) "
+                    "NOT NULL DEFAULT 'private'"
+                ),
+            )
+        except ProgrammingError:
+            pass
     await engine.dispose()
     print("schema pronto")
 

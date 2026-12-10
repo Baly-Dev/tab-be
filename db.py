@@ -8,6 +8,7 @@ ORM shim: ``Base`` + modelli per Alembic e import legacy ``from db import …``.
 
 import auth.models  # noqa: F401 — registra i mapper Auth su ``Base.metadata``.
 import core.models  # noqa: F401 — registra i mapper Core su ``Base.metadata``.
+import notifications.models  # noqa: F401 — inbox e push devices.
 from auth.models import (
     AuthPasswordResetToken,
     AuthRefreshToken,

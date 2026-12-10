@@ -20,11 +20,11 @@ from auth.errors import (
     http_error_registration_already_complete,
     http_error_signup_not_allowed,
     http_error_signup_token_mismatch,
-    http_error_username_taken,
 )
 from auth.models.user import AuthUser
 from auth.schemas.signup import SignupRequest, SignupResponse
 from auth.utils import hash_password
+from auth.utils.username import generate_unique_username
 from auth.utils.helpers import bearer_scheme, user_from_access_token
 from auth.utils.invites import connect_signup_inviter, resolve_inviter_id
 from auth.utils.rate_limit import enforce_signup_limits
@@ -125,16 +125,12 @@ async def _complete_oauth_signup(
     if invited_by_id is not None and invited_by_id != user.id and user.invited_by_id is None:
         user.invited_by_id = invited_by_id
 
-    if body.username.strip().lower() != str(user.username).strip().lower():
-        conflict = await db.scalar(
-            select(AuthUser.id).where(
-                AuthUser.username == body.username,
-                AuthUser.id != user.id,
-            )
-        )
-        if conflict is not None:
-            raise http_error_username_taken()
-        user.username = body.username
+    user.username = await generate_unique_username(
+        db,
+        first_name=body.first_name,
+        last_name=body.last_name,
+        exclude_user_id=user.id,
+    )
 
     if body.password is not None:
         user.password_hash = hash_password(body.password)
@@ -174,12 +170,21 @@ async def _complete_oauth_signup(
         str(user.email),
         body.first_name,
     )
+    background_tasks.add_task(_welcome_push_task, str(user.id))
     return SignupResponse(
         id=user.id,
         email=str(user.email),
         username=str(user.username),
         status=user.status.value,
     )
+
+
+async def _welcome_push_task(user_id: str) -> None:
+    import uuid as uuid_mod
+
+    from notifications.services.hooks import notify_welcome
+
+    await notify_welcome(uuid_mod.UUID(user_id))
 
 
 @router.post("/signup", response_model=SignupResponse, status_code=status.HTTP_201_CREATED)
@@ -223,7 +228,11 @@ async def signup(
 
     user = AuthUser(
         email=body.email,
-        username=body.username,
+        username=await generate_unique_username(
+            db,
+            first_name=body.first_name,
+            last_name=body.last_name,
+        ),
         password_hash=hash_password(body.password),
         status=UserStatus.PENDING,
         invited_by_id=invited_by_id,

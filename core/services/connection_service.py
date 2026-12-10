@@ -15,7 +15,12 @@ from config import UserStatus
 from config.constants import ConnectionStatus
 from core.models.connection import CoreProfileConnection
 from core.models.profile import CoreProfile
-from core.schemas.connection import ConnectionPeerResponse, ConnectionResponse
+from core.schemas.connection import (
+    ConnectionListResponse,
+    ConnectionPeerResponse,
+    ConnectionResponse,
+)
+from core.utils.cursor_pagination import paginate_slice
 from core.schemas.public_profile import ViewerConnectionContext
 from core.schemas.user_connections import ProfileConnectionPeerResponse
 from core.errors.connection_errors import (
@@ -41,9 +46,9 @@ async def request_connection(
     if viewer.id == target_user_id:
         raise CannotConnectToSelfError
 
-    target = _load_connectable_user(db, target_user_id)
+    target = await _load_connectable_user(db, target_user_id)
     now = _utcnow()
-    existing = get_connection_between(db, viewer.id, target.id)
+    existing = await get_connection_between(db, viewer.id, target.id)
 
     if existing is not None:
         if existing.status == ConnectionStatus.ACCEPTED:
@@ -56,6 +61,14 @@ async def request_connection(
                 existing.updated_at = now
                 await db.commit()
                 db.refresh(existing)
+                from notifications.services.hooks import notify_connection_accepted
+
+                await notify_connection_accepted(
+                    db,
+                    connection=existing,
+                    accepter=viewer,
+                    recipient_id=target.id,
+                )
                 logger.info(
                     "connection.auto_accepted connection_id=%s viewer_id=%s target_id=%s",
                     existing.id,
@@ -78,6 +91,14 @@ async def request_connection(
     await db.commit()
     db.refresh(connection)
     _send_connection_request_email(db, recipient=target, actor=viewer)
+    from notifications.services.hooks import notify_connection_requested
+
+    await notify_connection_requested(
+        db,
+        connection=connection,
+        actor=viewer,
+        recipient=target,
+    )
     logger.info(
         "connection.requested connection_id=%s viewer_id=%s target_id=%s",
         connection.id,
@@ -103,6 +124,16 @@ async def accept_connection(
     connection.updated_at = _utcnow()
     await db.commit()
     db.refresh(connection)
+    initiator_id = connection.initiated_by_id
+    if initiator_id is not None and initiator_id != viewer.id:
+        from notifications.services.hooks import notify_connection_accepted
+
+        await notify_connection_accepted(
+            db,
+            connection=connection,
+            accepter=viewer,
+            recipient_id=initiator_id,
+        )
     logger.info("connection.accepted connection_id=%s user_id=%s", connection.id, viewer.id)
     return _connection_to_response(db, connection, viewer.id)
 
@@ -122,13 +153,19 @@ async def decline_connection(
     logger.info("connection.declined connection_id=%s user_id=%s", connection_id, viewer.id)
 
 
+def _connection_sort_key(item: ConnectionResponse) -> tuple:
+    return (item.updated_at, item.id)
+
+
 async def list_connections(
     db: AsyncSession,
     viewer: AuthUser,
     *,
     status: ConnectionStatus | None = None,
-) -> list[ConnectionResponse]:
-    """Connessioni dell'utente autenticato, opzionalmente filtrate per stato."""
+    limit: int | None = None,
+    cursor: str | None = None,
+) -> ConnectionListResponse:
+    """Connessioni dell'utente autenticato, opzionalmente filtrate e paginate."""
     query = select(CoreProfileConnection).where(
         or_(
             CoreProfileConnection.user_low_id == viewer.id,
@@ -137,12 +174,29 @@ async def list_connections(
     )
     if status is not None:
         query = query.where(CoreProfileConnection.status == status)
-    query = query.order_by(CoreProfileConnection.updated_at.desc())
+    query = query.order_by(
+        CoreProfileConnection.updated_at.desc(),
+        CoreProfileConnection.id.desc(),
+    )
     rows = list((await db.scalars(query)).all())
-    return [
+    items = [
         await _connection_to_response(db, row, viewer.id, is_connector=False)
         for row in rows
     ]
+    page, next_cursor, has_more = paginate_slice(
+        items,
+        limit=limit,
+        cursor=cursor,
+        key=_connection_sort_key,
+        descending=True,
+    )
+    total = len(items) if limit is None else len(items)
+    return ConnectionListResponse(
+        items=page,
+        total=total,
+        next_cursor=next_cursor,
+        has_more=has_more,
+    )
 
 
 async def list_profile_connections(
@@ -286,6 +340,16 @@ async def _connection_to_response(
             first_name=str(peer_profile.first_name) if peer_profile is not None else None,
             last_name=str(peer_profile.last_name) if peer_profile is not None else None,
             avatar_url=peer_profile.avatar_url if peer_profile is not None else None,
+            current_job_position=(
+                str(peer_profile.current_job_position)
+                if peer_profile is not None and peer_profile.current_job_position
+                else None
+            ),
+            residence_city=(
+                str(peer_profile.residence_city)
+                if peer_profile is not None and peer_profile.residence_city
+                else None
+            ),
             is_connector=connector,
         ),
         created_at=connection.created_at,

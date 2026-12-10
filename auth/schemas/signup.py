@@ -26,7 +26,11 @@ class SignupRequest(BaseModel):
     """Payload finale wizard: credenziali, profilo completo (colonne core_profiles), interessi."""
 
     email: str = Field(min_length=3, max_length=320)
-    username: str = Field(min_length=3, max_length=32)
+    username: str | None = Field(
+        default=None,
+        max_length=32,
+        description="Ignorato: lo username è generato dal server da nome e cognome.",
+    )
     password: str | None = Field(
         default=None,
         max_length=128,
@@ -68,15 +72,10 @@ class SignupRequest(BaseModel):
             raise ValueError("Invalid email format")
         return s
 
-    @field_validator("username")
+    @field_validator("username", mode="before")
     @classmethod
-    def normalize_username(cls, v: str) -> str:
-        s = v.strip().lower()
-        if not re.fullmatch(r"[a-z0-9_]{3,32}", s):
-            raise ValueError(
-                "Username must be 3–32 characters: lowercase letters, digits, underscore only"
-            )
-        return s
+    def drop_client_username(cls, v: object) -> None:
+        return None
 
     @field_validator("password", mode="before")
     @classmethod

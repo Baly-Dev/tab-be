@@ -55,7 +55,7 @@ async def search_members(
     limit: int = _DEFAULT_LIMIT,
     offset: int = 0,
 ) -> MemberSearchResponse:
-    """Cerca membri per nome, cognome, username o nome completo."""
+    """Cerca membri per nome, cognome o nome completo."""
     context = assert_member_search_allowed(db, viewer)
     normalized = normalize_member_search_query(query)
     safe_limit = min(max(limit, 1), _MAX_LIMIT)
@@ -66,7 +66,6 @@ async def search_members(
     match_filter = or_(
         CoreProfile.first_name.ilike(pattern, escape="\\"),
         CoreProfile.last_name.ilike(pattern, escape="\\"),
-        AuthUser.username.ilike(pattern, escape="\\"),
         full_name.ilike(pattern, escape="\\"),
     )
 

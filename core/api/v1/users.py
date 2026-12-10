@@ -58,12 +58,14 @@ async def get_public_profile(
     if not normalized:
         raise http_error_for_profile_not_found()
 
-    subject_row = await db.execute(
-        select(AuthUser, CoreProfile)
-        .join(CoreProfile, CoreProfile.user_id == AuthUser.id)
-        .where(
-            AuthUser.username == normalized,
-            AuthUser.status == UserStatus.ACTIVE,
+    subject_row = (
+        await db.execute(
+            select(AuthUser, CoreProfile)
+            .join(CoreProfile, CoreProfile.user_id == AuthUser.id)
+            .where(
+                AuthUser.username == normalized,
+                AuthUser.status == UserStatus.ACTIVE,
+            )
         )
     ).first()
     if subject_row is None:
@@ -71,7 +73,9 @@ async def get_public_profile(
     subject, profile_row = subject_row
 
     is_self = subject.id == user.id
-    connection_row = None if is_self else get_connection_between(db, user.id, subject.id)
+    connection_row = (
+        None if is_self else await get_connection_between(db, user.id, subject.id)
+    )
     if connection_row is not None and connection_row.status == ConnectionStatus.BLOCKED:
         raise http_error_for_profile_not_found()
 
@@ -106,17 +110,23 @@ async def get_public_profile(
             joined_at=subject.created_at,
         )
 
-    interest_rows = await db.execute(
-        select(CoreInterest.id, CoreInterest.name)
-        .join(CoreUserInterest, CoreUserInterest.interest_id == CoreInterest.id)
-        .where(CoreUserInterest.user_id == subject.id)
-        .order_by(CoreInterest.sort_order, CoreInterest.name)
+    interest_rows = (
+        await db.execute(
+            select(CoreInterest.id, CoreInterest.name)
+            .join(CoreUserInterest, CoreUserInterest.interest_id == CoreInterest.id)
+            .where(CoreUserInterest.user_id == subject.id)
+            .order_by(CoreInterest.sort_order, CoreInterest.name)
+        )
     ).all()
     interests = [
         PublicProfileInterestItem(id=row.id, name=str(row.name)) for row in interest_rows
     ]
 
-    mutual_count = 0 if is_self else count_mutual_accepted_connections(db, user.id, subject.id)
+    mutual_count = (
+        0
+        if is_self
+        else await count_mutual_accepted_connections(db, user.id, subject.id)
+    )
 
     return PublicProfileResponse(
         id=subject.id,
@@ -135,7 +145,7 @@ async def get_public_profile(
         profile_completeness=int(profile_row.profile_completeness or 0),
         connection=connection_context,
         mutual_connections_count=mutual_count,
-        connections_count=count_accepted_connections(db, subject.id),
+        connections_count=await count_accepted_connections(db, subject.id),
         post_counts=count_user_posts(db, subject.id),
         profile_visible=True,
         joined_at=subject.created_at,
@@ -171,7 +181,11 @@ async def get_profile_connections(
     if subject is None:
         raise http_error_for_profile_not_found()
 
-    connection_row = None if subject.id == user.id else get_connection_between(db, user.id, subject.id)
+    connection_row = (
+        None
+        if subject.id == user.id
+        else await get_connection_between(db, user.id, subject.id)
+    )
     if connection_row is not None and connection_row.status == ConnectionStatus.BLOCKED:
         raise http_error_for_profile_not_found()
     if not can_view_full_profile(
@@ -182,7 +196,7 @@ async def get_profile_connections(
         raise http_error_for_profile_connections_forbidden()
 
     try:
-        items = list_profile_connections(db, user, subject)
+        items = await list_profile_connections(db, user, subject)
     except SQLAlchemyError as exc:
         raise _http_error_internal("Unable to load profile connections") from exc
     return ProfileConnectionsListResponse(items=items, total=len(items))

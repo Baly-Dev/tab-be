@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from auth.api.v1 import (
     account,
+    apple_oauth,
     delete_user,
     google_oauth,
     linkedin_oauth,
@@ -25,4 +26,5 @@ router.include_router(login.router)
 router.include_router(oauth_handoff.router)
 router.include_router(google_oauth.router)
 router.include_router(linkedin_oauth.router)
+router.include_router(apple_oauth.router)
 router.include_router(delete_user.router)
