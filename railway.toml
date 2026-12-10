@@ -1,0 +1,6 @@
+# tab-be su Railway: build sempre da Dockerfile (venv in /opt/venv).
+# https://docs.railway.com/guides/dockerfiles
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"

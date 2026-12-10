@@ -3,7 +3,7 @@ set -e
 cd /app
 # `db.py` lives at the repo root and is not an installed package.
 # `python scripts/...` would otherwise put only `scripts/` on sys.path.
-export PYTHONPATH="/app${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="/app:/app/scripts${PYTHONPATH:+:$PYTHONPATH}"
 
 # Compose sets DOCKER_* so a host .env.local (localhost) still works inside the network.
 if [ -n "${DOCKER_DB_HOST:-}" ]; then
@@ -16,9 +16,14 @@ if [ -n "${DOCKER_REDIS_HOST:-}" ]; then
   export REDIS_URL="redis://${DOCKER_REDIS_HOST}:6379/0"
 fi
 
-python scripts/bootstrap_db.py
+TAB_PYTHON=/opt/venv/bin/python
+if [ ! -x "$TAB_PYTHON" ]; then
+  TAB_PYTHON=python
+fi
+
+"$TAB_PYTHON" /app/scripts/bootstrap_db.py
 if [ "${SEED_AUTO_RUN:-false}" = "true" ]; then
-  python scripts/seed_dev.py
+  "$TAB_PYTHON" /app/scripts/seed_dev.py
 fi
 
 # Railway (and similar) inject PORT; never hardcode 8000 when args come from image CMD.

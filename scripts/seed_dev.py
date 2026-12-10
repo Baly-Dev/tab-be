@@ -17,6 +17,16 @@ Connessioni (idempotenti; non inviano notifiche):
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+_scripts_dir = Path(__file__).resolve().parent
+_repo_root = _scripts_dir.parent
+for _path in (_repo_root, _scripts_dir):
+    _entry = str(_path)
+    if _entry not in sys.path:
+        sys.path.insert(0, _entry)
+
 import asyncio
 import os
 import uuid

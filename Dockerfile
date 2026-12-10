@@ -27,7 +27,10 @@ COPY alembic ./alembic
 COPY scripts ./scripts
 
 RUN pip install --no-compile --no-deps . \
-    && chmod +x /src/scripts/docker-entrypoint.sh
+    && chmod +x /src/scripts/docker-entrypoint.sh \
+        /src/scripts/tab_python.sh \
+        /src/scripts/seed-dev.sh \
+        /src/scripts/railway-seed.sh
 
 # --- Runtime stage ---
 FROM python:3.11-slim-bookworm AS runtime
@@ -44,7 +47,7 @@ COPY --from=build --chown=1001:1001 /src /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
-    PYTHONPATH=/app
+    PYTHONPATH=/app:/app/scripts
 
 USER appuser
 EXPOSE 8000
