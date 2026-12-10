@@ -85,7 +85,7 @@ async def request_connection(
         viewer.id,
         target.id,
     )
-    return _connection_to_response(db, connection, viewer.id)
+    return await _connection_to_response(db, connection, viewer.id)
 
 
 async def accept_connection(
@@ -94,7 +94,7 @@ async def accept_connection(
     connection_id: uuid.UUID,
 ) -> ConnectionResponse:
     """Accetta richiesta ``pending`` (solo destinatario, non il richiedente)."""
-    connection = _get_connection_for_viewer(db, viewer.id, connection_id)
+    connection = await _get_connection_for_viewer(db, viewer.id, connection_id)
     if connection.status != ConnectionStatus.PENDING:
         raise InvalidConnectionActionError("Only pending connections can be accepted")
     if connection.initiated_by_id == viewer.id:
@@ -103,19 +103,26 @@ async def accept_connection(
     connection.status = ConnectionStatus.ACCEPTED
     connection.updated_at = _utcnow()
     await db.commit()
-    db.refresh(connection)
+    await db.refresh(connection)
     initiator_id = connection.initiated_by_id
     if initiator_id is not None and initiator_id != viewer.id:
-        from notifications.services.hooks import notify_connection_accepted
+        try:
+            from notifications.services.hooks import notify_connection_accepted
 
-        await notify_connection_accepted(
-            db,
-            connection=connection,
-            accepter=viewer,
-            recipient_id=initiator_id,
-        )
+            await notify_connection_accepted(
+                db,
+                connection=connection,
+                accepter=viewer,
+                recipient_id=initiator_id,
+            )
+        except Exception:
+            logger.exception(
+                "connection.accept_notify_failed connection_id=%s user_id=%s",
+                connection.id,
+                viewer.id,
+            )
     logger.info("connection.accepted connection_id=%s user_id=%s", connection.id, viewer.id)
-    return _connection_to_response(db, connection, viewer.id)
+    return await _connection_to_response(db, connection, viewer.id)
 
 
 async def decline_connection(
@@ -124,7 +131,7 @@ async def decline_connection(
     connection_id: uuid.UUID,
 ) -> None:
     """Rifiuta o annulla richiesta ``pending`` (entrambi i partecipanti)."""
-    connection = _get_connection_for_viewer(db, viewer.id, connection_id)
+    connection = await _get_connection_for_viewer(db, viewer.id, connection_id)
     if connection.status != ConnectionStatus.PENDING:
         raise InvalidConnectionActionError("Only pending connections can be declined")
 
