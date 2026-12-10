@@ -13,7 +13,7 @@ RUN python -m venv /opt/venv
 # Install third-party deps from pyproject.toml without copying app source,
 # so code edits do not bust the pip layer.
 RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    --mount=type=cache,target=/root/.cache/pip \
+    --mount=type=cache,id=pip-cache,target=/root/.cache/pip \
     python -c "import tomllib; from pathlib import Path; deps = tomllib.loads(Path('pyproject.toml').read_text())['project']['dependencies']; Path('/tmp/requirements.txt').write_text('\\n'.join(deps) + '\\n')" \
     && pip install --no-compile -r /tmp/requirements.txt
 
@@ -27,7 +27,7 @@ COPY services ./services
 COPY alembic ./alembic
 COPY scripts ./scripts
 
-RUN --mount=type=cache,target=/root/.cache/pip \
+RUN --mount=type=cache,id=pip-cache,target=/root/.cache/pip \
     pip install --no-compile --no-deps . \
     && chmod +x /src/scripts/docker-entrypoint.sh
 
