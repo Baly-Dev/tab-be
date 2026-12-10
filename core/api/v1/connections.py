@@ -42,7 +42,7 @@ async def post_connection_request(
     user: AuthenticatedUser,
     db: AsyncSession = Depends(get_async_db),
 ) -> ConnectionResponse:
-    """Invia richiesta ``pending`` a un altro utente attivo."""
+    """Invia richiesta ``pending``. Resta in attesa finché il destinatario non accetta."""
     try:
         return await request_connection(db, user, body.target_user_id)
     except ConnectionServiceError as exc:

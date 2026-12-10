@@ -19,15 +19,35 @@ _WEBP_QUALITY = 85
 
 
 def process_avatar(data: bytes) -> bytes:
-    """Crop quadrato al centro, max 512px, WebP."""
+    """Crop quadrato al centro, max 512px, WebP (foto provider / sorgenti raw)."""
     image = _open_rgb(data)
-    image = ImageOps.fit(
+    image = _fit_square_avatar(image)
+    return _to_webp(image)
+
+
+def process_uploaded_avatar(data: bytes) -> bytes:
+    """Resize WebP senza ri-crop: il client invia già il quadrato inquadrato."""
+    image = _open_rgb(data)
+    image = _resize_square_avatar(image)
+    return _to_webp(image)
+
+
+def _fit_square_avatar(image: Image.Image) -> Image.Image:
+    return ImageOps.fit(
         image,
         (AVATAR_SIZE, AVATAR_SIZE),
         method=Image.Resampling.LANCZOS,
         centering=(0.5, 0.5),
     )
-    return _to_webp(image)
+
+
+def _resize_square_avatar(image: Image.Image) -> Image.Image:
+    width, height = image.size
+    if width != height:
+        return _fit_square_avatar(image)
+    if max(width, height) <= AVATAR_SIZE:
+        return image
+    return image.resize((AVATAR_SIZE, AVATAR_SIZE), Image.Resampling.LANCZOS)
 
 
 def process_cover(data: bytes) -> bytes:
