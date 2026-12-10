@@ -46,6 +46,7 @@ async def reset(*, seed: bool) -> None:
 
     import seed_catalog
     import seed_dev
+    import seed_identity
 
     password = await seed_dev.seed()
     async with async_session_scope() as session:
@@ -55,7 +56,8 @@ async def reset(*, seed: bool) -> None:
         print("schema pronto, seed saltato (DEV_SEED_PASSWORD empty)")
         return
     print("account pronti:")
-    for email, username, _, first, last in seed_dev.TAB_TEAM_ACCOUNTS:
+    for account in seed_dev.TAB_TEAM_ACCOUNTS + seed_identity.TAB_DEMO_ACCOUNTS:
+        email, username, _, first, last = account[:5]
         print(f"  {email} ({username}) — {first} {last}")
     print(f"password: {password}")
     for key, value in catalog.items():
@@ -72,7 +74,7 @@ def _args() -> argparse.Namespace:
     parser.add_argument(
         "--seed",
         action="store_true",
-        help="Dopo il reset riesegue seed_dev (3 utenti e 100 ristoranti).",
+        help="Dopo il reset riesegue seed_dev (15 utenti, connessioni, 100 ristoranti).",
     )
     return parser.parse_args()
 
