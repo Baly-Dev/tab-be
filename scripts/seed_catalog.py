@@ -128,27 +128,10 @@ def _photo(kind: str, key: str) -> str:
 
 
 async def _ensure_schema(session: AsyncSession) -> None:
-    """Aggiunge ``cuisine_kind`` sui DB creati prima della colonna (create_all non altera)."""
-    values = ", ".join(f"'{kind.value}'" for kind in VenueCuisineKind)
-    await session.execute(
-        text(
-            f"""
-            DO $$ BEGIN
-              CREATE TYPE venue_cuisine_kind AS ENUM ({values});
-            EXCEPTION
-              WHEN duplicate_object THEN NULL;
-            END $$;
-            """
-        )
-    )
-    await session.execute(
-        text(
-            """
-            ALTER TABLE core_venues
-            ADD COLUMN IF NOT EXISTS cuisine_kind venue_cuisine_kind
-            """
-        )
-    )
+    """Allinea ``core_venues`` se il seed gira senza bootstrap (create_all non altera)."""
+    from scripts.schema_patches import patch_core_venues
+
+    await patch_core_venues(await session.connection())
 
 
 # Same ids/slugs as tab-fe-native `demo_venues.dart`, so the list bookmark
