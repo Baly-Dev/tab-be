@@ -24,8 +24,10 @@ from core.schemas.public_profile import (
     PublicProfileResponse,
     ViewerConnectionContext,
 )
+from core.schemas.profile_network_discover import ProfileNetworkDiscoverResponse
 from core.schemas.user_connections import ProfileConnectionsListResponse
 from core.services.connection_service import list_profile_connections
+from core.services.profile_network_discover_service import list_profile_network_discover
 from core.utils.connections import (
     count_accepted_connections,
     count_mutual_accepted_connections,
@@ -200,6 +202,56 @@ async def get_profile_connections(
     except SQLAlchemyError as exc:
         raise _http_error_internal("Unable to load profile connections") from exc
     return ProfileConnectionsListResponse(items=items, total=len(items))
+
+
+@router.get(
+    "/{username}/network-discover",
+    response_model=ProfileNetworkDiscoverResponse,
+    summary="Network espanso sul profilo di un contatto",
+)
+async def get_profile_network_discover(
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+    username: str = Path(
+        min_length=3,
+        max_length=32,
+        pattern=r"^[a-z0-9_]+$",
+        description="Handle pubblico (case-insensitive).",
+    ),
+) -> ProfileNetworkDiscoverResponse:
+    """Contatti del subject, 2° grado e co-membri TAB. Solo se connected al subject."""
+    normalized = username.strip().lower()
+    if not normalized:
+        raise http_error_for_profile_not_found()
+
+    subject = await db.scalar(
+        select(AuthUser).where(
+            AuthUser.username == normalized,
+            AuthUser.status == UserStatus.ACTIVE,
+        )
+    )
+    if subject is None:
+        raise http_error_for_profile_not_found()
+
+    connection_row = (
+        None
+        if subject.id == user.id
+        else await get_connection_between(db, user.id, subject.id)
+    )
+    if connection_row is not None and connection_row.status == ConnectionStatus.BLOCKED:
+        raise http_error_for_profile_not_found()
+    if not can_view_full_profile(
+        viewer_id=user.id,
+        subject_id=subject.id,
+        connection=connection_row,
+    ):
+        raise http_error_for_profile_connections_forbidden()
+
+    try:
+        items = await list_profile_network_discover(db, user, subject)
+    except SQLAlchemyError as exc:
+        raise _http_error_internal("Unable to load profile network discover") from exc
+    return ProfileNetworkDiscoverResponse(items=items, total=len(items))
 
 
 def _http_error_internal(message: str) -> HTTPException:
