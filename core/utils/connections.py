@@ -146,3 +146,36 @@ async def ensure_accepted_connection(
     )
     db.add(connection)
     return connection
+
+
+async def ensure_pending_connection(
+    db: AsyncSession,
+    user_id_a: uuid.UUID,
+    user_id_b: uuid.UUID,
+    *,
+    initiated_by_id: uuid.UUID,
+) -> CoreProfileConnection | None:
+    """Crea ``pending`` se assente. Non degrada ``accepted`` né tocca ``blocked``."""
+    if user_id_a == user_id_b:
+        return None
+    existing = await get_connection_between(db, user_id_a, user_id_b)
+    now = datetime.now(tz=UTC)
+    if existing is not None:
+        if existing.status in (ConnectionStatus.ACCEPTED, ConnectionStatus.BLOCKED):
+            return existing
+        if existing.status == ConnectionStatus.PENDING:
+            return existing
+
+    user_low_id, user_high_id = ordered_profile_connection_pair(user_id_a, user_id_b)
+    if initiated_by_id not in {user_low_id, user_high_id}:
+        initiated_by_id = user_id_a
+    connection = CoreProfileConnection(
+        user_low_id=user_low_id,
+        user_high_id=user_high_id,
+        status=ConnectionStatus.PENDING,
+        initiated_by_id=initiated_by_id,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(connection)
+    return connection
