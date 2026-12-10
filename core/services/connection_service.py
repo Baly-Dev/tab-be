@@ -42,7 +42,7 @@ async def request_connection(
     viewer: AuthUser,
     target_user_id: uuid.UUID,
 ) -> ConnectionResponse:
-    """Crea richiesta ``pending`` o accetta se esiste già richiesta reciproca."""
+    """Crea una richiesta ``pending``. Non la accetta mai: serve ``accept_connection``."""
     if viewer.id == target_user_id:
         raise CannotConnectToSelfError
 
@@ -56,26 +56,6 @@ async def request_connection(
         if existing.status == ConnectionStatus.BLOCKED:
             raise ConnectionBlockedError
         if existing.status == ConnectionStatus.PENDING:
-            if existing.initiated_by_id == target.id:
-                existing.status = ConnectionStatus.ACCEPTED
-                existing.updated_at = now
-                await db.commit()
-                db.refresh(existing)
-                from notifications.services.hooks import notify_connection_accepted
-
-                await notify_connection_accepted(
-                    db,
-                    connection=existing,
-                    accepter=viewer,
-                    recipient_id=target.id,
-                )
-                logger.info(
-                    "connection.auto_accepted connection_id=%s viewer_id=%s target_id=%s",
-                    existing.id,
-                    viewer.id,
-                    target.id,
-                )
-                return _connection_to_response(db, existing, viewer.id)
             raise ConnectionAlreadyPendingError
 
     user_low_id, user_high_id = CoreProfileConnection.ordered_user_pair(viewer.id, target.id)

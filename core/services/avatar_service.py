@@ -15,7 +15,7 @@ from core.models.profile import CoreProfile
 from core.models.user_interest import CoreUserInterest
 from core.schemas.me import MeResponse
 from core.utils.me import build_me_response
-from services.images import process_avatar
+from services.images import process_uploaded_avatar
 from services.storage import get_storage_service
 from services.uploads import read_upload_bytes
 
@@ -32,7 +32,7 @@ async def set_avatar_from_upload(db: AsyncSession, user: AuthUser, file: UploadF
     raw = await asyncio.to_thread(
         read_upload_bytes, file, max_bytes=MAX_AVATAR_BYTES, max_mb=MAX_AVATAR_MB
     )
-    processed = await asyncio.to_thread(process_avatar, raw)
+    processed = await asyncio.to_thread(process_uploaded_avatar, raw)
     key = f"avatars/{user.id}/{uuid.uuid4()}.webp"
     storage = get_storage_service()
     url = await asyncio.to_thread(storage.put_bytes, key, processed, "image/webp")
