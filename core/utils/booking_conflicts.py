@@ -16,7 +16,6 @@ from core.utils.booking_slots import same_lunch_occupancy
 
 ACTIVE_BOOKING_STATUSES = (
     BookingStatus.DRAFT,
-    BookingStatus.REQUESTED,
     BookingStatus.CONFIRMED,
 )
 

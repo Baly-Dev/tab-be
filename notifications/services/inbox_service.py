@@ -49,10 +49,14 @@ async def list_inbox(
 def _to_item(row: Notification, *, locale: str | None) -> NotificationItem:
     payload = row.payload if isinstance(row.payload, dict) else {}
     title, body = render_push_copy(row.type, payload, locale=locale)
+    raw_link = payload.get("deep_link")
+    deep_link = str(raw_link).strip() if raw_link else ""
     return NotificationItem(
         id=row.id,
+        type=row.type,
         title=title,
         body=body,
         created_at=row.created_at,
         read=bool(row.read),
+        deep_link=deep_link or None,
     )

@@ -116,12 +116,34 @@ def http_error_group_convert_forbidden() -> HTTPException:
 
 
 def http_error_group_full() -> HTTPException:
-    """422 quando non restano posti."""
+    """422 quando il TAB ha già tutti i coperti prenotati."""
     return HTTPException(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         detail={
             "code": "catalog.group.full",
-            "message": "No seats left on this slot",
+            "message": "This table is full",
+        },
+    )
+
+
+def http_error_group_slot_full() -> HTTPException:
+    """422 quando il locale non ha più coperti in quella fascia."""
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail={
+            "code": "catalog.group.slot_full",
+            "message": "The restaurant has no more covers in this slot",
+        },
+    )
+
+
+def http_error_group_join_forbidden() -> HTTPException:
+    """403 quando il TAB non è pubblico o l'host non è nel network."""
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            "code": "catalog.group.join_forbidden",
+            "message": "You cannot join this TAB",
         },
     )
 
@@ -155,6 +177,26 @@ def http_error_group_already_member() -> HTTPException:
         detail={
             "code": "catalog.group.already_member",
             "message": "You are already on this TAB",
+        },
+    )
+
+
+def http_error_group_visibility_forbidden() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail={
+            "code": "catalog.group.visibility",
+            "message": "You cannot change this TAB visibility",
+        },
+    )
+
+
+def http_error_group_remove_forbidden() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail={
+            "code": "group.remove_forbidden",
+            "message": "You cannot remove this TABber",
         },
     )
 

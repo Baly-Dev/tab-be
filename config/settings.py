@@ -1,5 +1,6 @@
 """Central settings loaded from environment and ``.env`` / ``.env.local`` files."""
 
+import os
 from functools import lru_cache
 from typing import Literal, Self
 from urllib.parse import quote_plus
@@ -47,13 +48,29 @@ class Settings(RateLimitEnvMixin, BaseSettings):
     )
 
     # APP
-    app_env: Literal["local", "development", "staging", "production"] = "local"
+    app_env: Literal["local", "development", "staging", "production"] = Field(
+        default="local",
+        validation_alias="APP_ENV",
+    )
     log_level: str = Field(default="INFO", validation_alias="LOG_LEVEL")
     cors_origins: str = Field(
         default="",
         validation_alias="CORS_ORIGINS",
         description="Origini consentite, separate da virgola. Vuoto = nessun CORS.",
     )
+
+    @field_validator("app_env", mode="before")
+    @classmethod
+    def normalize_app_env(cls, value: object) -> object:
+        """Railway template leaves ``APP_ENV=`` empty; treat as production on Railway."""
+        if not isinstance(value, str):
+            return value
+        trimmed = value.strip().lower()
+        if trimmed:
+            return trimmed
+        if os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RAILWAY_PUBLIC_DOMAIN"):
+            return "production"
+        return "local"
 
     # SENTRY
     sentry_dsn: str = Field(default="", validation_alias="SENTRY_DSN")

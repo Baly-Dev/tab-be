@@ -23,7 +23,7 @@ class UsualVenueListResponse(BaseModel):
 
     venues: list[UsualVenueItem]
     has_bookings: bool = Field(
-        description="True se esiste una prenotazione requested, confirmed o completed.",
+        description="True se esiste una prenotazione confirmed o completed.",
     )
 
 

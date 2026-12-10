@@ -7,15 +7,19 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from config.constants import NotificationType
+
 
 class NotificationItem(BaseModel):
     """Notifica persistita."""
 
     id: uuid.UUID
+    type: NotificationType
     title: str
     body: str
     created_at: datetime
     read: bool = False
+    deep_link: str | None = None
 
 
 class NotificationListResponse(BaseModel):

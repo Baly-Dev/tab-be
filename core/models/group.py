@@ -9,7 +9,7 @@ from sqlalchemy import CheckConstraint, Column, DateTime, Enum, ForeignKey, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
-from config.constants import GroupInviteStatus, GroupMemberRole, GroupStatus
+from config.constants import GroupInviteStatus, GroupMemberRole, GroupStatus, GroupVisibility
 from config.db import Base
 
 
@@ -44,6 +44,18 @@ class CoreGroup(Base):
         ),
         nullable=False,
         default=GroupStatus.OPEN,
+    )
+    visibility = Column(
+        Enum(
+            GroupVisibility,
+            name="group_visibility",
+            values_callable=lambda obj: [m.value for m in obj],
+            native_enum=False,
+            length=16,
+        ),
+        nullable=False,
+        default=GroupVisibility.PRIVATE,
+        server_default="private",
     )
 
     created_at = Column(

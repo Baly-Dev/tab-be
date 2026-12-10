@@ -7,7 +7,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from config.constants import PartyKind
+from config.constants import GroupVisibility, PartyKind
 
 
 class CreateHostBookingRequest(BaseModel):
@@ -19,6 +19,7 @@ class CreateHostBookingRequest(BaseModel):
     scheduled_at: datetime
     party_size: int = Field(ge=1, le=15)
     group_title: str | None = None
+    group_visibility: GroupVisibility = GroupVisibility.PRIVATE
     invitee_user_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
@@ -26,6 +27,7 @@ class ConvertBookingToGroupRequest(BaseModel):
     """Trasforma un tavolo solo in un TAB, senza creare un'altra prenotazione."""
 
     group_title: str | None = None
+    group_visibility: GroupVisibility = GroupVisibility.PRIVATE
     invitee_user_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
@@ -33,6 +35,24 @@ class JoinGroupRequest(BaseModel):
     """Adesione tramite ``share_code``."""
 
     share_code: str = Field(min_length=1)
+
+
+class InviteGroupMembersRequest(BaseModel):
+    """Invita dal network su un TAB già aperto."""
+
+    invitee_user_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
+class UpdateGroupVisibilityRequest(BaseModel):
+    """Host cambia se il TAB è visibile al network."""
+
+    visibility: GroupVisibility
+
+
+class RemoveGroupMemberRequest(BaseModel):
+    """Rimuove un TABber dal roster (solo host)."""
+
+    member_user_id: uuid.UUID
 
 
 class GroupCapacityItem(BaseModel):

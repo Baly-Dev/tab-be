@@ -10,39 +10,64 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.models.user import AuthUser
 from config.constants import (
+    MAX_PARTY_SIZE,
     MIN_GROUP_PARTY_SIZE,
     BookingStatus,
     GroupInviteStatus,
     GroupMemberRole,
     GroupStatus,
+    GroupVisibility,
     PartyKind,
 )
 from core.errors.booking_errors import (
+    http_error_booking_capacity,
     http_error_booking_not_cancellable,
     http_error_booking_not_found,
     http_error_group_already_member,
     http_error_group_convert_forbidden,
     http_error_group_full,
     http_error_group_invite_expired,
+    http_error_group_join_forbidden,
     http_error_group_invite_invalid,
     http_error_group_leave_forbidden,
+    http_error_group_remove_forbidden,
+    http_error_group_visibility_forbidden,
+    http_error_group_slot_full,
 )
 from core.errors.venue_errors import http_error_venue_not_found
 from core.models.booking import CoreBooking
 from core.models.group import CoreGroup, CoreGroupInvite, CoreGroupMember
 from core.models.venue import CoreVenue
 from core.schemas.booking import HostBookingItem
-from core.schemas.booking_create import ConvertBookingToGroupRequest, GroupCapacityItem
+from core.schemas.booking_create import (
+    ConvertBookingToGroupRequest,
+    GroupCapacityItem,
+    UpdateGroupVisibilityRequest,
+)
 from core.services.bookings_service import (
     CANCELLABLE_STATUSES,
     _item,
+    _members_by_group_ids,
     release_group_booking_if_ready,
 )
 from core.utils.booking_conflicts import assert_invitees_allowed
-from core.utils.connections import ensure_accepted_connection
-from core.utils.slot_capacity import invite_seat_limits
+from core.utils.connections import ensure_accepted_connection, load_accepted_neighbor_ids
+from core.utils.slot_capacity import (
+    invite_seat_limits,
+    occupied_covers,
+    slot_covers_total,
+)
 
-CONVERTIBLE = (BookingStatus.REQUESTED, BookingStatus.CONFIRMED)
+CONVERTIBLE = (BookingStatus.CONFIRMED,)
+
+
+def _no_group_seat_error(*, remaining_extra: int, party_size: int) -> Exception:
+    """Slot del locale pieno vs TAB già al massimo coperti."""
+    if remaining_extra < 1 and party_size < MAX_PARTY_SIZE:
+        return http_error_group_slot_full()
+    if party_size >= MAX_PARTY_SIZE:
+        return http_error_booking_capacity()
+    return http_error_group_full()
 
 
 async def group_capacity_for_booking(
@@ -53,15 +78,34 @@ async def group_capacity_for_booking(
     now: datetime | None = None,
 ) -> GroupCapacityItem:
     """Quanti ospiti si possono ancora invitare su questa prenotazione."""
+    del now
+    booking_row = await db.get(CoreBooking, booking_id)
+    if booking_row is None:
+        raise http_error_booking_not_found()
+    if booking_row.party_kind == PartyKind.GROUP:
+        booking, group = await _group_access(db, user, booking_id)
+        held = await _held_seats(db, group)
+        max_party, _max_invitees, remaining_extra = await _limits(
+            db,
+            booking,
+            grow=True,
+            roster_held=held,
+        )
+        invite_headroom = max(0, max_party - held)
+        return GroupCapacityItem(
+            can_convert=False,
+            party_size=int(booking.party_size),
+            max_invitees=invite_headroom,
+            remaining_extra=remaining_extra,
+            max_party=max_party,
+        )
     booking = await _host_booking(db, user, booking_id)
     max_party, max_invitees, remaining_extra = await _limits(
         db,
         booking,
-        grow=booking.party_kind == PartyKind.SOLO,
+        grow=True,
     )
-    can_convert = (
-        booking.party_kind == PartyKind.SOLO and booking.status in CONVERTIBLE
-    )
+    can_convert = booking.party_kind == PartyKind.SOLO and booking.status in CONVERTIBLE
     return GroupCapacityItem(
         can_convert=can_convert,
         party_size=int(booking.party_size),
@@ -94,7 +138,10 @@ async def convert_booking_to_group(
         if invitee_id != user.id
     ]
     if len(invitees) > max_invitees:
-        raise http_error_group_full()
+        raise _no_group_seat_error(
+            remaining_extra=_remaining,
+            party_size=int(booking.party_size),
+        )
     if invitees and booking.menu_id is not None:
         await assert_invitees_allowed(
             db,
@@ -119,6 +166,7 @@ async def convert_booking_to_group(
         share_code=share,
         title=title,
         status=GroupStatus.OPEN,
+        visibility=body.group_visibility,
     )
     db.add(group)
     await db.flush()
@@ -149,24 +197,14 @@ async def convert_booking_to_group(
     return _item(booking, venue, group)
 
 
-async def join_group_by_share_code(
+async def _seat_user_on_group(
     db: AsyncSession,
     user: AuthUser,
-    share_code: str,
+    group: CoreGroup,
+    booking: CoreBooking,
     *,
-    now: datetime | None = None,
+    moment: datetime,
 ) -> HostBookingItem:
-    """Entra nel TAB, si collega all'host, occupa un posto se c'è."""
-    moment = now if now is not None else datetime.now(UTC)
-    code = (share_code or "").strip()
-    if not code:
-        raise http_error_group_invite_invalid()
-    group = await db.scalar(select(CoreGroup).where(CoreGroup.share_code == code))
-    if group is None:
-        raise http_error_group_invite_invalid()
-    booking = await db.get(CoreBooking, group.booking_id)
-    if booking is None:
-        raise http_error_group_invite_invalid()
     if booking.scheduled_at <= moment or group.status != GroupStatus.OPEN:
         raise http_error_group_invite_expired()
     if booking.host_user_id == user.id:
@@ -179,10 +217,18 @@ async def join_group_by_share_code(
     )
     if member is not None:
         raise http_error_group_already_member()
-    max_party, _max_invitees, _remaining = await _limits(db, booking)
     held = await _held_seats(db, group)
+    max_party, _max_invitees, _remaining = await _limits(
+        db,
+        booking,
+        grow=True,
+        roster_held=held,
+    )
     if held >= max_party:
-        raise http_error_group_full()
+        raise _no_group_seat_error(
+            remaining_extra=_remaining,
+            party_size=int(booking.party_size),
+        )
     if booking.menu_id is not None:
         await assert_invitees_allowed(
             db,
@@ -236,6 +282,49 @@ async def join_group_by_share_code(
     return _item(booking, venue, group)
 
 
+async def join_group_by_share_code(
+    db: AsyncSession,
+    user: AuthUser,
+    share_code: str,
+    *,
+    now: datetime | None = None,
+) -> HostBookingItem:
+    """Entra nel TAB, si collega all'host, occupa un posto se c'è."""
+    moment = now if now is not None else datetime.now(UTC)
+    code = (share_code or "").strip()
+    if not code:
+        raise http_error_group_invite_invalid()
+    group = await db.scalar(select(CoreGroup).where(CoreGroup.share_code == code))
+    if group is None:
+        raise http_error_group_invite_invalid()
+    booking = await db.get(CoreBooking, group.booking_id)
+    if booking is None:
+        raise http_error_group_invite_invalid()
+    return await _seat_user_on_group(db, user, group, booking, moment=moment)
+
+
+async def join_public_group(
+    db: AsyncSession,
+    user: AuthUser,
+    group_id: object,
+    *,
+    now: datetime | None = None,
+) -> HostBookingItem:
+    """Self-join su TAB pubblico tra connessioni accettate col host."""
+    moment = now if now is not None else datetime.now(UTC)
+    group = await db.get(CoreGroup, group_id)
+    if group is None or group.visibility != GroupVisibility.PUBLIC:
+        raise http_error_group_join_forbidden()
+    booking = await db.get(CoreBooking, group.booking_id)
+    if booking is None:
+        raise http_error_group_join_forbidden()
+    if user.id != group.host_user_id:
+        neighbors = await load_accepted_neighbor_ids(db, user.id)
+        if group.host_user_id not in neighbors:
+            raise http_error_group_join_forbidden()
+    return await _seat_user_on_group(db, user, group, booking, moment=moment)
+
+
 async def leave_group_booking(
     db: AsyncSession,
     user: AuthUser,
@@ -282,6 +371,217 @@ async def leave_group_booking(
     await db.commit()
 
 
+async def invite_to_group_booking(
+    db: AsyncSession,
+    user: AuthUser,
+    booking_id: object,
+    invitee_user_ids: list[object],
+    *,
+    now: datetime | None = None,
+) -> HostBookingItem:
+    """Qualsiasi TABber può invitare dal network se restano posti."""
+    moment = now if now is not None else datetime.now(UTC)
+    booking, group = await _group_access(db, user, booking_id)
+    if booking.status not in CANCELLABLE_STATUSES:
+        raise http_error_booking_not_cancellable()
+    if booking.scheduled_at <= moment or group.status != GroupStatus.OPEN:
+        raise http_error_group_invite_expired()
+    invitees = [
+        invitee_id
+        for invitee_id in dict.fromkeys(invitee_user_ids)
+        if invitee_id != user.id
+    ]
+    if not invitees:
+        raise http_error_group_full()
+    held = await _held_seats(db, group)
+    max_party, _max_invitees, _remaining = await _limits(
+        db,
+        booking,
+        grow=True,
+        roster_held=held,
+    )
+    headroom = max(0, max_party - held)
+    if len(invitees) > headroom:
+        raise _no_group_seat_error(
+            remaining_extra=_remaining,
+            party_size=int(booking.party_size),
+        )
+    seated_ids = {
+        member.user_id
+        for member in (
+            await db.scalars(
+                select(CoreGroupMember).where(CoreGroupMember.group_id == group.id),
+            )
+        ).all()
+    }
+    pending_ids = {
+        invite.invitee_id
+        for invite in (
+            await db.scalars(
+                select(CoreGroupInvite).where(
+                    CoreGroupInvite.group_id == group.id,
+                    CoreGroupInvite.status == GroupInviteStatus.PENDING,
+                    CoreGroupInvite.invitee_id.is_not(None),
+                ),
+            )
+        ).all()
+        if invite.invitee_id is not None
+    }
+    blocked = seated_ids | pending_ids
+    invitees = [invitee_id for invitee_id in invitees if invitee_id not in blocked]
+    if not invitees:
+        raise http_error_group_already_member()
+    if booking.menu_id is not None:
+        await assert_invitees_allowed(
+            db,
+            invitees,
+            menu_id=booking.menu_id,
+            scheduled_at=booking.scheduled_at,
+            now=moment,
+        )
+    for invitee_id in invitees:
+        guest = await db.get(AuthUser, invitee_id)
+        db.add(
+            CoreGroupInvite(
+                group_id=group.id,
+                inviter_id=user.id,
+                invitee_id=invitee_id,
+                invitee_email=None if guest is None else str(guest.email),
+                status=GroupInviteStatus.PENDING,
+            )
+        )
+    needed = held + len(invitees)
+    if int(booking.party_size) < needed:
+        booking.party_size = min(needed, max_party)
+    await db.commit()
+    await db.refresh(booking)
+    await db.refresh(group)
+    venue = await db.get(CoreVenue, booking.venue_id)
+    if venue is None:
+        raise http_error_venue_not_found()
+    from notifications.services.hooks import notify_tab_invites_for_group
+
+    await notify_tab_invites_for_group(db, group=group, inviter=user)
+    members_map = await _members_by_group_ids(db, [group.id])
+    return _item(booking, venue, group, members=members_map.get(group.id, []))
+
+
+async def remove_group_member_by_host(
+    db: AsyncSession,
+    user: AuthUser,
+    booking_id: object,
+    member_user_id: object,
+    *,
+    now: datetime | None = None,
+) -> HostBookingItem:
+    """L'host toglie un ospite o annulla un invito ancora in sospeso."""
+    moment = now if now is not None else datetime.now(UTC)
+    booking = await _host_booking(db, user, booking_id)
+    if booking.party_kind != PartyKind.GROUP:
+        raise http_error_group_remove_forbidden()
+    if booking.status not in CANCELLABLE_STATUSES:
+        raise http_error_booking_not_cancellable()
+    if booking.scheduled_at <= moment:
+        raise http_error_group_invite_expired()
+    if member_user_id == user.id:
+        raise http_error_group_remove_forbidden()
+    group = await db.scalar(select(CoreGroup).where(CoreGroup.booking_id == booking.id))
+    if group is None or group.status != GroupStatus.OPEN:
+        raise http_error_group_remove_forbidden()
+    member = await db.scalar(
+        select(CoreGroupMember).where(
+            CoreGroupMember.group_id == group.id,
+            CoreGroupMember.user_id == member_user_id,
+        ),
+    )
+    if member is not None and member.role == GroupMemberRole.HOST:
+        raise http_error_group_remove_forbidden()
+    removed = False
+    if member is not None:
+        await db.delete(member)
+        removed = True
+    invite = await db.scalar(
+        select(CoreGroupInvite).where(
+            CoreGroupInvite.group_id == group.id,
+            CoreGroupInvite.invitee_id == member_user_id,
+        ),
+    )
+    if invite is not None:
+        if invite.status in (GroupInviteStatus.PENDING, GroupInviteStatus.ACCEPTED):
+            invite.decline(moment)
+        removed = True
+    if not removed:
+        raise http_error_group_remove_forbidden()
+    held = await _held_seats(db, group)
+    if int(booking.party_size) > held:
+        booking.party_size = max(held, MIN_GROUP_PARTY_SIZE)
+    await release_group_booking_if_ready(db, group)
+    await db.commit()
+    await db.refresh(booking)
+    await db.refresh(group)
+    venue = await db.get(CoreVenue, booking.venue_id)
+    if venue is None:
+        raise http_error_venue_not_found()
+    members_map = await _members_by_group_ids(db, [group.id])
+    return _item(booking, venue, group, members=members_map.get(group.id, []))
+
+
+async def update_group_visibility(
+    db: AsyncSession,
+    user: AuthUser,
+    booking_id: object,
+    body: UpdateGroupVisibilityRequest,
+    *,
+    now: datetime | None = None,
+) -> HostBookingItem:
+    """Solo l'host cambia visibilità su un TAB ancora aperto."""
+    moment = now if now is not None else datetime.now(UTC)
+    booking = await _host_booking(db, user, booking_id)
+    if booking.party_kind != PartyKind.GROUP:
+        raise http_error_group_visibility_forbidden()
+    if booking.status not in CANCELLABLE_STATUSES:
+        raise http_error_booking_not_cancellable()
+    if booking.scheduled_at <= moment:
+        raise http_error_group_invite_expired()
+    group = await db.scalar(select(CoreGroup).where(CoreGroup.booking_id == booking.id))
+    if group is None or group.status != GroupStatus.OPEN:
+        raise http_error_group_visibility_forbidden()
+    group.visibility = body.visibility
+    await db.commit()
+    await db.refresh(booking)
+    await db.refresh(group)
+    venue = await db.get(CoreVenue, booking.venue_id)
+    if venue is None:
+        raise http_error_venue_not_found()
+    members_map = await _members_by_group_ids(db, [group.id])
+    return _item(booking, venue, group, members=members_map.get(group.id, []))
+
+
+async def _group_access(
+    db: AsyncSession,
+    user: AuthUser,
+    booking_id: object,
+) -> tuple[CoreBooking, CoreGroup]:
+    """Host o TABber già nel gruppo."""
+    booking = await db.get(CoreBooking, booking_id)
+    if booking is None or booking.party_kind != PartyKind.GROUP:
+        raise http_error_booking_not_found()
+    group = await db.scalar(select(CoreGroup).where(CoreGroup.booking_id == booking.id))
+    if group is None:
+        raise http_error_booking_not_found()
+    if booking.host_user_id == user.id:
+        return booking, group
+    member = await db.scalar(
+        select(CoreGroupMember).where(
+            CoreGroupMember.group_id == group.id,
+            CoreGroupMember.user_id == user.id,
+        ),
+    )
+    if member is None:
+        raise http_error_booking_not_found()
+    return booking, group
+
+
 async def _host_booking(
     db: AsyncSession,
     user: AuthUser,
@@ -324,6 +624,18 @@ async def _limits(
     booking: CoreBooking,
     *,
     grow: bool = False,
+    roster_held: int = 0,
 ) -> tuple[int, int, int]:
-    del db
-    return invite_seat_limits(party_size=int(booking.party_size), grow=grow)
+    covers_total = await slot_covers_total(
+        db,
+        booking.venue_id,
+        booking.scheduled_at,
+    )
+    occupied = await occupied_covers(db, booking.venue_id, booking.scheduled_at)
+    return invite_seat_limits(
+        party_size=int(booking.party_size),
+        occupied=occupied,
+        covers_total=covers_total,
+        grow=grow,
+        roster_held=roster_held,
+    )

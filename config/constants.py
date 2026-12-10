@@ -95,11 +95,11 @@ class BookingStatus(str, enum.Enum):
     """Stato della prenotazione presso il locale."""
 
     DRAFT = "draft"
-    REQUESTED = "requested"
     CONFIRMED = "confirmed"
     DECLINED = "declined"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
+    NO_SHOW = "no_show"
 
 
 class OrderStatus(str, enum.Enum):
@@ -141,6 +141,13 @@ class GroupStatus(str, enum.Enum):
     OPEN = "open"
     LOCKED = "locked"
     CLOSED = "closed"
+
+
+class GroupVisibility(str, enum.Enum):
+    """Chi può scoprire il TAB e aderire senza invito diretto."""
+
+    PRIVATE = "private"
+    PUBLIC = "public"
 
 
 class GroupMemberRole(str, enum.Enum):

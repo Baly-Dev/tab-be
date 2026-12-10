@@ -10,12 +10,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.utils.helpers import AuthenticatedUser
 from config.db import get_async_db
-from core.schemas.booking import HostBookingItem, PastBookingListResponse
+from core.schemas.booking import (
+    GroupExploreListResponse,
+    HostBookingItem,
+    PastBookingListResponse,
+)
 from core.schemas.booking_create import (
     ConvertBookingToGroupRequest,
     CreateHostBookingRequest,
     GroupCapacityItem,
+    InviteGroupMembersRequest,
     JoinGroupRequest,
+    RemoveGroupMemberRequest,
+    UpdateGroupVisibilityRequest,
 )
 from core.services.bookings_service import (
     BookingListScope,
@@ -25,11 +32,16 @@ from core.services.bookings_service import (
     list_past_host_bookings,
 )
 from core.utils.cursor_pagination import clamp_limit
+from core.services.groups_explore_service import list_network_public_groups
 from core.services.groups_service import (
     convert_booking_to_group,
     group_capacity_for_booking,
+    invite_to_group_booking,
     join_group_by_share_code,
+    join_public_group,
     leave_group_booking,
+    remove_group_member_by_host,
+    update_group_visibility,
 )
 
 router = APIRouter()
@@ -138,7 +150,7 @@ async def post_booking(
     user: AuthenticatedUser,
     db: AsyncSession = Depends(get_async_db),
 ) -> HostBookingItem:
-    """Crea una prenotazione ``requested``. Il solo non ha gruppo."""
+    """Crea una prenotazione ``confirmed``. Il solo non ha gruppo."""
     try:
         return await create_host_booking(db, user, body)
     except HTTPException:
@@ -204,6 +216,32 @@ async def post_convert_to_group(
         ) from exc
 
 
+@router.get(
+    "/groups/explore",
+    response_model=GroupExploreListResponse,
+    summary="TAB pubblici nel network",
+)
+async def get_public_groups_explore(
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+    limit: int | None = Query(default=None, ge=1, le=30),
+    cursor: str | None = Query(default=None),
+) -> GroupExploreListResponse:
+    """TAB pubblici ospitati da connessioni accettate, ancora aperti."""
+    try:
+        return await list_network_public_groups(db, user, limit=limit, cursor=cursor)
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "internal_error",
+                "message": "Unable to load public TABs",
+            },
+        ) from exc
+
+
 @router.post(
     "/groups/join",
     response_model=HostBookingItem,
@@ -225,6 +263,119 @@ async def post_join_group(
             detail={
                 "code": "internal_error",
                 "message": "Unable to join group",
+            },
+        ) from exc
+
+
+@router.post(
+    "/groups/{group_id}/join",
+    response_model=HostBookingItem,
+    summary="Entra in un TAB pubblico",
+)
+async def post_join_public_group(
+    group_id: uuid.UUID,
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+) -> HostBookingItem:
+    """Self-join quando il TAB è pubblico e l'host è nel network."""
+    try:
+        return await join_public_group(db, user, group_id)
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "internal_error",
+                "message": "Unable to join group",
+            },
+        ) from exc
+
+
+@router.post(
+    "/me/bookings/{booking_id}/group-visibility",
+    response_model=HostBookingItem,
+    summary="Cambia visibilità del TAB",
+)
+async def post_group_visibility(
+    booking_id: uuid.UUID,
+    body: UpdateGroupVisibilityRequest,
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+) -> HostBookingItem:
+    """Host: pubblico (Explore + network) o privato (solo inviti)."""
+    try:
+        return await update_group_visibility(db, user, booking_id, body)
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "internal_error",
+                "message": "Unable to update TAB visibility",
+            },
+        ) from exc
+
+
+@router.post(
+    "/me/bookings/{booking_id}/group-invites",
+    response_model=HostBookingItem,
+    summary="Invita TABber dal network",
+)
+async def post_group_invites(
+    booking_id: uuid.UUID,
+    body: InviteGroupMembersRequest,
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+) -> HostBookingItem:
+    """Host o ospite: aggiunge inviti se restano coperti."""
+    try:
+        return await invite_to_group_booking(
+            db,
+            user,
+            booking_id,
+            body.invitee_user_ids,
+        )
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "internal_error",
+                "message": "Unable to invite to group",
+            },
+        ) from exc
+
+
+@router.post(
+    "/me/bookings/{booking_id}/remove-group-member",
+    response_model=HostBookingItem,
+    summary="Rimuovi un TABber",
+)
+async def post_remove_group_member(
+    booking_id: uuid.UUID,
+    body: RemoveGroupMemberRequest,
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+) -> HostBookingItem:
+    """Solo l'host può rimuovere ospiti o annullare inviti in sospeso."""
+    try:
+        return await remove_group_member_by_host(
+            db,
+            user,
+            booking_id,
+            body.member_user_id,
+        )
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "internal_error",
+                "message": "Unable to remove group member",
             },
         ) from exc
 
@@ -274,7 +425,7 @@ async def post_cancel_booking(
     user: AuthenticatedUser,
     db: AsyncSession = Depends(get_async_db),
 ) -> HostBookingItem:
-    """Porta la prenotazione a ``cancelled`` se era ``requested`` o ``confirmed``."""
+    """Porta la prenotazione a ``cancelled`` se era ``draft`` o ``confirmed``."""
     try:
         return await cancel_host_booking(db, user, booking_id)
     except HTTPException:

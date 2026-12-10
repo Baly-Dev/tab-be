@@ -9,13 +9,14 @@ def test_completed_and_cancelled_in_the_past_are_listed() -> None:
     then = now - timedelta(days=3)
     assert is_past_host_booking(then, BookingStatus.COMPLETED, now)
     assert is_past_host_booking(then, BookingStatus.CANCELLED, now)
+    assert is_past_host_booking(then, BookingStatus.NO_SHOW, now)
 
 
 def test_open_or_future_bookings_stay_off_the_history() -> None:
     now = datetime(2026, 11, 29, 15, 0, tzinfo=UTC)
     past = now - timedelta(hours=1)
     future = now + timedelta(hours=1)
-    assert not is_past_host_booking(past, BookingStatus.REQUESTED, now)
+    assert not is_past_host_booking(past, BookingStatus.DRAFT, now)
     assert not is_past_host_booking(past, BookingStatus.CONFIRMED, now)
     assert not is_past_host_booking(future, BookingStatus.COMPLETED, now)
 

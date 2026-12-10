@@ -21,6 +21,40 @@ async def bootstrap() -> None:
             await conn.execute(text("ALTER TYPE oauth_provider ADD VALUE IF NOT EXISTS 'apple'"))
         except ProgrammingError:
             pass
+        try:
+            await conn.execute(
+                text("ALTER TYPE booking_status ADD VALUE IF NOT EXISTS 'no_show'")
+            )
+        except ProgrammingError:
+            pass
+        try:
+            await conn.execute(
+                text(
+                    "UPDATE core_bookings SET status = 'confirmed' "
+                    "WHERE status::text = 'requested'"
+                )
+            )
+        except ProgrammingError:
+            pass
+        try:
+            await conn.execute(
+                text(
+                    "CREATE TYPE group_visibility AS ENUM ('private', 'public')"
+                ),
+            )
+        except ProgrammingError:
+            pass
+    async with engine.begin() as conn:
+        try:
+            await conn.execute(
+                text(
+                    "ALTER TABLE core_groups "
+                    "ADD COLUMN IF NOT EXISTS visibility VARCHAR(16) "
+                    "NOT NULL DEFAULT 'private'"
+                ),
+            )
+        except ProgrammingError:
+            pass
     await engine.dispose()
     print("schema pronto")
 

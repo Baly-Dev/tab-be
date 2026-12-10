@@ -15,7 +15,6 @@ from core.utils.booking_slots import ROME, same_lunch_occupancy
 
 ACTIVE = (
     BookingStatus.DRAFT,
-    BookingStatus.REQUESTED,
     BookingStatus.CONFIRMED,
 )
 
@@ -82,14 +81,22 @@ def invite_seat_limits(
     occupied: int = 0,
     covers_total: int = 0,
     grow: bool = False,
+    roster_held: int = 0,
 ) -> tuple[int, int, int]:
     """``(max_party, max_invitees, remaining_extra)``.
 
-    La capienza è la quantità riservata, tetto ``MAX_PARTY_SIZE``.
-    ``grow`` vale in conversione: si può salire fino a 15.
+    Con dati slot: il tavolo può crescere fino a ``reserved + posti liberi``
+    nel turno (tetto ``MAX_PARTY_SIZE``). Senza slot, ``grow`` consente fino a 15
+    in conversione tavolo solo → TAB.
     """
-    reserved = min(MAX_PARTY_SIZE, max(1, party_size))
-    max_party = MAX_PARTY_SIZE if grow else reserved
+    reserved = min(MAX_PARTY_SIZE, max(1, party_size, roster_held))
+    if covers_total > 0:
+        slot_spare = max(0, int(covers_total) - int(occupied))
+        max_party = min(MAX_PARTY_SIZE, reserved + slot_spare)
+    elif grow:
+        max_party = MAX_PARTY_SIZE
+    else:
+        max_party = reserved
     max_invitees = max(0, max_party - 1)
     remaining_extra = max(0, max_party - reserved)
     return max_party, max_invitees, remaining_extra

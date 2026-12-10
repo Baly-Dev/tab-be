@@ -1,33 +1,35 @@
-"""Seed locale: Elena Ferri più il dataset di catalogo (`seed_catalog`).
+"""Seed locale: i tre account del team TAB, più i ristoranti (`seed_catalog`).
 
-Account
-    email     elena.ferri@example.com
-    username  elenaferri
-    password  DEV_SEED_PASSWORD, oppure Tab-seed-1 se la variabile manca
+Account (password: DEV_SEED_PASSWORD o Tab-seed-1)
+    kevin.coulibaly@tabapp.net / kevincoulibaly
+    francesco.placanica@tabapp.net / francescoplacanica
+    filippo.lamalfa@tabapp.net / filippolamalfa
 
-La password di Elena viene riallineata a ogni esecuzione. Il profilo si compila
-solo alla creazione, così un riavvio non cancella le modifiche da PATCH /me.
-Il catalogo (professional, locali, gruppi) è idempotente e non tocca admin.
+La password viene riallineata a ogni esecuzione. Il profilo si compila solo alla
+creazione, così un riavvio non cancella le modifiche da PATCH /me.
+Non crea prenotazioni né gruppi. Crea connessioni ``accepted`` tra Kevin e gli altri due account
+del team (idempotente).
 """
 
 from __future__ import annotations
 
 import asyncio
 import os
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.utils.passwords import hash_password
-from config.constants import Gender, VenuePriceBand
 from config.db.async_session import async_session_scope, get_async_engine
+from config.constants import ConnectionStatus
+from core.utils.connections import ensure_accepted_connection, get_connection_between
 from db import AppRole, AuthUser, CoreProfile, CoreUserRole, UserStatus
+from seed_identity import TAB_TEAM_ACCOUNTS
 
-EMAIL = "elena.ferri@example.com"
-USERNAME = "elenaferri"
 DEFAULT_PASSWORD = "Tab-seed-1"
-REFERRAL_CODE = "ELENAFER"
+KEVIN_EMAIL = TAB_TEAM_ACCOUNTS[0][0]
+PEER_EMAILS = (TAB_TEAM_ACCOUNTS[1][0], TAB_TEAM_ACCOUNTS[2][0])
 
 
 def _password() -> str | None:
@@ -39,58 +41,91 @@ def _password() -> str | None:
 
 
 async def seed() -> str | None:
-    """Crea o aggiorna Elena Ferri. Ritorna la password usata, oppure None se saltato."""
+    """Crea o aggiorna i tre account. Ritorna la password usata, oppure None se saltato."""
     password = _password()
     if password is None:
         print("seed skipped (DEV_SEED_PASSWORD empty)")
         return None
 
     async with async_session_scope() as session:
-        user = await session.scalar(select(AuthUser).where(AuthUser.email == EMAIL))
-        fresh = False
-        if user is None:
-            await _ensure_username_free(session)
-            await _ensure_referral_free(session)
-            user = AuthUser(
-                email=EMAIL,
-                username=USERNAME,
-                referral_code=REFERRAL_CODE,
-                password_hash=hash_password(password),
-                status=UserStatus.ACTIVE,
-                email_verified_at=datetime.now(UTC),
-            )
-            session.add(user)
-            await session.flush()
-            profile = CoreProfile(user_id=user.id, first_name="Elena", last_name="Ferri")
-            session.add(profile)
-            fresh = True
-        else:
-            user.password_hash = hash_password(password)
-            user.status = UserStatus.ACTIVE
-            if user.email_verified_at is None:
-                user.email_verified_at = datetime.now(UTC)
-            profile = await session.get(CoreProfile, user.id)
-            if profile is None:
-                profile = CoreProfile(user_id=user.id, first_name="Elena", last_name="Ferri")
-                session.add(profile)
-                fresh = True
-
-        await _ensure_professional(session, user)
-        if fresh:
-            _fill_profile(profile)
+        for account in TAB_TEAM_ACCOUNTS:
+            await _ensure_account(session, account, password)
+        await _ensure_kevin_team_connections(session)
     return password
 
 
-async def _ensure_username_free(session: AsyncSession) -> None:
-    taken = await session.scalar(select(AuthUser.id).where(AuthUser.username == USERNAME))
-    if taken is not None:
-        raise SystemExit(f"username {USERNAME} è già di un altro account")
+async def _ensure_account(
+    session: AsyncSession,
+    account: tuple[str, str, str, str, str],
+    password: str,
+) -> None:
+    email, username, referral, first_name, last_name = account
+    user = await session.scalar(select(AuthUser).where(AuthUser.email == email))
+    if user is None:
+        await _ensure_username_free(session, username)
+        await _ensure_referral_free(session, referral)
+        user = AuthUser(
+            email=email,
+            username=username,
+            referral_code=referral,
+            password_hash=hash_password(password),
+            status=UserStatus.ACTIVE,
+            email_verified_at=datetime.now(UTC),
+        )
+        session.add(user)
+        await session.flush()
+        session.add(CoreProfile(user_id=user.id, first_name=first_name, last_name=last_name))
+    else:
+        user.password_hash = hash_password(password)
+        user.status = UserStatus.ACTIVE
+        if user.email_verified_at is None:
+            user.email_verified_at = datetime.now(UTC)
+        profile = await session.get(CoreProfile, user.id)
+        if profile is None:
+            session.add(CoreProfile(user_id=user.id, first_name=first_name, last_name=last_name))
+        else:
+            if profile.first_name is None:
+                profile.first_name = first_name
+            if profile.last_name is None:
+                profile.last_name = last_name
+
+    await _ensure_professional(session, user)
 
 
-async def _ensure_referral_free(session: AsyncSession) -> None:
-    taken = await session.scalar(select(AuthUser.id).where(AuthUser.referral_code == REFERRAL_CODE))
+async def _ensure_username_free(session: AsyncSession, username: str) -> None:
+    taken = await session.scalar(select(AuthUser.id).where(AuthUser.username == username))
     if taken is not None:
-        raise SystemExit(f"referral {REFERRAL_CODE} è già di un altro account")
+        raise SystemExit(f"username {username} è già di un altro account")
+
+
+async def _ensure_referral_free(session: AsyncSession, referral: str) -> None:
+    taken = await session.scalar(select(AuthUser.id).where(AuthUser.referral_code == referral))
+    if taken is not None:
+        raise SystemExit(f"referral {referral} è già di un altro account")
+
+
+async def _ensure_kevin_team_connections(session: AsyncSession) -> None:
+    kevin = await session.scalar(select(AuthUser).where(AuthUser.email == KEVIN_EMAIL))
+    if kevin is None:
+        return
+    for email in PEER_EMAILS:
+        peer = await session.scalar(select(AuthUser).where(AuthUser.email == email))
+        if peer is None:
+            continue
+        before = await get_connection_between(session, kevin.id, peer.id)
+        await ensure_accepted_connection(
+            session,
+            kevin.id,
+            peer.id,
+            initiated_by_id=kevin.id,
+        )
+        after = await get_connection_between(session, kevin.id, peer.id)
+        if after is None:
+            continue
+        if before is None:
+            print(f"connection accepted: {KEVIN_EMAIL} ↔ {email}")
+        elif before.status != ConnectionStatus.ACCEPTED and after.status == ConnectionStatus.ACCEPTED:
+            print(f"connection upgraded to accepted: {KEVIN_EMAIL} ↔ {email}")
 
 
 async def _ensure_professional(session: AsyncSession, user: AuthUser) -> None:
@@ -102,27 +137,6 @@ async def _ensure_professional(session: AsyncSession, user: AuthUser) -> None:
     )
     if role is None:
         session.add(CoreUserRole(user_id=user.id, role=AppRole.PROFESSIONAL))
-
-
-def _fill_profile(profile: CoreProfile) -> None:
-    profile.first_name = "Elena"
-    profile.last_name = "Ferri"
-    profile.birth_date = date(1991, 6, 14)
-    profile.gender = Gender.FEMALE.value
-    profile.residence_country = "Italia"
-    profile.residence_city = "Milano"
-    profile.office_city = "Milano"
-    profile.office_neighborhood = "Porta Nuova"
-    profile.bio = "Tra Porta Nuova e Brera per pranzi curati ma puntuali con founder e advisor."
-    profile.current_company_name = "Studio Ferri & Associati"
-    profile.current_job_position = "Partner"
-    profile.linkedin_url = "https://www.linkedin.com/in/elena-ferri-legal"
-    profile.preferred_cuisine = "Pesce"
-    profile.preferred_price_band = VenuePriceBand.EXPENSIVE
-    profile.max_distance_meters = 1500
-    profile.dietary_notes = None
-    profile.prefers_meal_vouchers = True
-    profile.refresh_completeness(has_interests=False)
 
 
 async def _main() -> None:
@@ -138,7 +152,9 @@ async def _main() -> None:
         await get_async_engine().dispose()
     if password is None:
         return
-    print(f"account pronto: {EMAIL}")
+    print("account pronti:")
+    for email, username, _, first, last in TAB_TEAM_ACCOUNTS:
+        print(f"  {email} ({username}) — {first} {last}")
     print(f"password: {password}")
     if catalog:
         print("catalog seed:")

@@ -7,12 +7,13 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from config.constants import BookingStatus, GroupStatus, PartyKind
+from config.constants import BookingStatus, GroupStatus, GroupVisibility, PartyKind
 
 
 class BookingGroupMemberItem(BaseModel):
     """Persona già al tavolo o in attesa di conferma."""
 
+    user_id: uuid.UUID | None = None
     display_name: str
     avatar_url: str | None = None
     is_host: bool = False
@@ -27,8 +28,37 @@ class BookingGroupItem(BaseModel):
     host_user_id: uuid.UUID
     share_code: str | None = None
     status: GroupStatus
+    visibility: GroupVisibility = GroupVisibility.PRIVATE
     title: str | None = None
     members: list[BookingGroupMemberItem] = Field(default_factory=list)
+
+
+class GroupExploreItem(BaseModel):
+    """TAB pubblico visibile nel network dell'host."""
+
+    id: uuid.UUID
+    booking_id: uuid.UUID
+    title: str | None = None
+    host_user_id: uuid.UUID
+    host_display_name: str
+    host_avatar_url: str | None = None
+    venue_id: uuid.UUID
+    venue_name: str
+    venue_slug: str
+    scheduled_at: datetime
+    party_size: int
+    seated_count: int
+    seats_available: int
+    viewer_is_member: bool = False
+    members: list[BookingGroupMemberItem] = Field(default_factory=list)
+
+
+class GroupExploreListResponse(BaseModel):
+    """Feed TAB pubblici dal network."""
+
+    groups: list[GroupExploreItem]
+    next_cursor: str | None = Field(default=None)
+    has_more: bool = False
 
 
 class PastBookingItem(BaseModel):

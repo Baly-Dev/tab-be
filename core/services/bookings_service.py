@@ -16,6 +16,7 @@ from config.constants import (
     GroupInviteStatus,
     GroupMemberRole,
     GroupStatus,
+    GroupVisibility,
     PartyKind,
     VenueStatus,
 )
@@ -46,10 +47,13 @@ from core.utils.cursor_pagination import paginate_slice
 
 BookingListScope = str  # "all" | "solo" | "group"
 
-PAST_BOOKING_STATUSES = (BookingStatus.COMPLETED, BookingStatus.CANCELLED)
+PAST_BOOKING_STATUSES = (
+    BookingStatus.COMPLETED,
+    BookingStatus.CANCELLED,
+    BookingStatus.NO_SHOW,
+)
 OPEN_BOOKING_STATUSES = (
     BookingStatus.DRAFT,
-    BookingStatus.REQUESTED,
     BookingStatus.CONFIRMED,
 )
 
@@ -201,7 +205,7 @@ async def create_host_booking(
     *,
     now: datetime | None = None,
 ) -> HostBookingItem:
-    """Registra un tavolo solo (``requested``) o un gruppo in bozza."""
+    """Registra un tavolo solo (``confirmed``) o un gruppo in bozza."""
     moment = now if now is not None else datetime.now(UTC)
     venue = await db.get(CoreVenue, body.venue_id)
     if venue is None or venue.status != VenueStatus.PUBLISHED:
@@ -259,7 +263,7 @@ async def create_host_booking(
         status=(
             BookingStatus.DRAFT
             if body.party_kind == PartyKind.GROUP
-            else BookingStatus.REQUESTED
+            else BookingStatus.CONFIRMED
         ),
         scheduled_at=scheduled,
         party_size=needed,
@@ -275,6 +279,7 @@ async def create_host_booking(
             share_code=share,
             title=title,
             status=GroupStatus.OPEN,
+            visibility=body.group_visibility,
         )
         db.add(group)
         await db.flush()
@@ -312,7 +317,6 @@ async def create_host_booking(
 
 CANCELLABLE_STATUSES = (
     BookingStatus.DRAFT,
-    BookingStatus.REQUESTED,
     BookingStatus.CONFIRMED,
 )
 
@@ -335,7 +339,7 @@ async def release_group_booking_if_ready(
     booking = await db.get(CoreBooking, group.booking_id)
     if booking is None or booking.status != BookingStatus.DRAFT:
         return
-    booking.request()
+    booking.confirm()
     await db.flush()
     from notifications.services.hooks import notify_booking_confirmed
 
@@ -441,6 +445,7 @@ async def _members_by_group_ids(
         name = profile.full_name if profile is not None else ""
         grouped.setdefault(member.group_id, []).append(
             BookingGroupMemberItem(
+                user_id=member.user_id,
                 display_name=name or "TABber",
                 avatar_url=None if profile is None else profile.avatar_url,
                 is_host=member.is_host,
@@ -470,6 +475,7 @@ async def _members_by_group_ids(
             name = str(invite.invitee_email)
         grouped.setdefault(invite.group_id, []).append(
             BookingGroupMemberItem(
+                user_id=user_id,
                 display_name=name or "TABber",
                 avatar_url=None if profile is None else profile.avatar_url,
                 is_host=False,
@@ -516,6 +522,7 @@ def _group_item(
         host_user_id=group.host_user_id,
         share_code=group.share_code,
         status=group.status,
+        visibility=group.visibility,
         title=group.title,
         members=members or [],
     )
