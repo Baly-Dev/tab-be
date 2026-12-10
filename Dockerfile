@@ -23,6 +23,8 @@ COPY config ./config
 COPY core ./core
 COPY notifications ./notifications
 COPY services ./services
+COPY web_share ./web_share
+COPY static ./static
 COPY alembic ./alembic
 COPY scripts ./scripts
 

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import secrets
-import string
 import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -18,9 +16,9 @@ if TYPE_CHECKING:
 
 
 def _default_referral_code() -> str:
-    """Codice stabile per link invito iscrizione (`?ref=`); collisione rara → retry in app."""
-    alphabet = string.ascii_uppercase + string.digits
-    return "".join(secrets.choice(alphabet) for _ in range(10))
+    from auth.utils.referral_code import generate_referral_code
+
+    return generate_referral_code()
 
 
 class AuthUser(Base):

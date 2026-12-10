@@ -17,6 +17,7 @@ from core.api.v1.router import router as core_router
 from notifications.api.v1.router import router as notifications_router
 from services.redis import get_async_redis_service
 from services.storage import get_storage_service
+from web_share.router import router as web_share_router
 
 init_sentry(component="api")
 logger = logging.getLogger(__name__)
@@ -79,6 +80,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_router, prefix="/api/v1/admin", tags=["admin"])
     app.include_router(core_router, prefix="/api/v1/core", tags=["core"])
     app.include_router(notifications_router, prefix="/api/v1/notifications", tags=["notifications"])
+    app.include_router(web_share_router)
 
     @app.get("/media/{key:path}", include_in_schema=False)
     async def get_media(key: str) -> Response:
