@@ -22,7 +22,12 @@ from auth.errors import (
     http_error_signup_token_mismatch,
 )
 from auth.models.user import AuthUser
-from auth.schemas.signup import SignupRequest, SignupResponse
+from auth.schemas.signup import (
+    SignupEmailStatusRequest,
+    SignupEmailStatusResponse,
+    SignupRequest,
+    SignupResponse,
+)
 from auth.utils import hash_password
 from auth.utils.referral_code import generate_unique_referral_code
 from auth.utils.username import generate_unique_username
@@ -186,6 +191,28 @@ async def _welcome_push_task(user_id: str) -> None:
     from notifications.services.hooks import notify_welcome
 
     await notify_welcome(uuid_mod.UUID(user_id))
+
+
+def signup_email_is_available(user: AuthUser | None) -> bool:
+    """False se l'email appartiene già a un account (tranne OAuth ancora da completare)."""
+    if user is None:
+        return True
+    return user.is_oauth_pending()
+
+
+@router.post(
+    "/signup/email-status",
+    response_model=SignupEmailStatusResponse,
+)
+async def signup_email_status(
+    body: SignupEmailStatusRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_async_db),
+) -> SignupEmailStatusResponse:
+    """Dice se l'email può partire con un nuovo signup. Non svela lo username."""
+    await enforce_signup_limits(request, body.email)
+    existing = await db.scalar(select(AuthUser).where(AuthUser.email == body.email))
+    return SignupEmailStatusResponse(available=signup_email_is_available(existing))
 
 
 @router.post("/signup", response_model=SignupResponse, status_code=status.HTTP_201_CREATED)

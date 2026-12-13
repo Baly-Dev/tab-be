@@ -140,6 +140,26 @@ class SignupRequest(BaseModel):
         return self
 
 
+class SignupEmailStatusRequest(BaseModel):
+    """Controllo email prima di continuare il wizard."""
+
+    email: str = Field(min_length=3, max_length=320)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, v: str) -> str:
+        s = v.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", s):
+            raise ValueError("Invalid email format")
+        return s
+
+
+class SignupEmailStatusResponse(BaseModel):
+    """True se si può partire con un nuovo signup email/password."""
+
+    available: bool
+
+
 class SignupResponse(BaseModel):
     id: uuid.UUID
     email: str
