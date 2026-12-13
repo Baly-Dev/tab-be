@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from datetime import datetime, timezone
 
@@ -15,7 +16,7 @@ from core.models.profile import CoreProfile
 from core.models.tab_group import CoreTabGroup, CoreTabGroupMember
 from core.schemas.connection import ConnectionPeerResponse
 from core.schemas.tab_group import TabGroupItem, TabGroupListResponse
-from core.utils.connections import get_connection_between
+from core.utils.connections import ensure_accepted_connection, get_connection_between
 
 
 def _http_error(code: str, message: str, code_status: int = status.HTTP_400_BAD_REQUEST) -> HTTPException:
@@ -73,6 +74,7 @@ async def create_tab_group(
     group = CoreTabGroup(host_user_id=viewer.id, title=cleaned)
     db.add(group)
     await db.flush()
+    await _ensure_share_code(db, group)
     db.add(CoreTabGroupMember(tab_group_id=group.id, user_id=viewer.id))
     for member_id in unique_ids:
         db.add(CoreTabGroupMember(tab_group_id=group.id, user_id=member_id))
@@ -153,6 +155,54 @@ async def delete_tab_group(db: AsyncSession, viewer: AuthUser, tab_group_id: uui
     await db.commit()
 
 
+async def join_tab_group_by_share_code(
+    db: AsyncSession,
+    viewer: AuthUser,
+    share_code: str,
+) -> TabGroupItem:
+    """Entra nel cerchio dal link. Collega all'host se non è bloccato."""
+    code = (share_code or "").strip()
+    if not code:
+        raise _http_error("tab_group_invite_invalid", "This invite is not valid.", status.HTTP_404_NOT_FOUND)
+    group = await db.scalar(select(CoreTabGroup).where(CoreTabGroup.share_code == code))
+    if group is None:
+        raise _http_error("tab_group_invite_invalid", "This invite is not valid.", status.HTTP_404_NOT_FOUND)
+    if viewer.id != group.host_user_id:
+        member = await db.scalar(
+            select(CoreTabGroupMember.id).where(
+                CoreTabGroupMember.tab_group_id == group.id,
+                CoreTabGroupMember.user_id == viewer.id,
+            ),
+        )
+        if member is None:
+            db.add(CoreTabGroupMember(tab_group_id=group.id, user_id=viewer.id))
+            group.updated_at = datetime.now(timezone.utc)
+        await ensure_accepted_connection(
+            db,
+            viewer.id,
+            group.host_user_id,
+            initiated_by_id=group.host_user_id,
+        )
+        await db.commit()
+        await db.refresh(group)
+    return await _item(db, group, viewer.id)
+
+
+async def _ensure_share_code(db: AsyncSession, group: CoreTabGroup) -> str:
+    existing = (group.share_code or "").strip()
+    if existing:
+        return existing
+    for _ in range(8):
+        code = f"tg-{secrets.token_hex(4)}"
+        taken = await db.scalar(
+            select(CoreTabGroup.id).where(CoreTabGroup.share_code == code),
+        )
+        if taken is None:
+            group.share_code = code
+            return code
+    raise _http_error("tab_group_share_failed", "Could not create an invite link.")
+
+
 async def _visible_group(
     db: AsyncSession,
     viewer_id: uuid.UUID,
@@ -175,6 +225,12 @@ async def _visible_group(
 
 
 async def _item(db: AsyncSession, group: CoreTabGroup, viewer_id: uuid.UUID) -> TabGroupItem:
+    missing_share = not (group.share_code or "").strip()
+    share = await _ensure_share_code(db, group)
+    if missing_share:
+        await db.commit()
+        await db.refresh(group)
+        share = (group.share_code or share).strip()
     member_ids = list(
         (
             await db.scalars(
@@ -195,6 +251,7 @@ async def _item(db: AsyncSession, group: CoreTabGroup, viewer_id: uuid.UUID) -> 
         title=group.title,
         host_user_id=group.host_user_id,
         viewer_is_host=group.host_user_id == viewer_id,
+        share_code=share,
         members=members,
     )
 

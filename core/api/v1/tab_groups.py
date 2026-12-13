@@ -12,6 +12,7 @@ from auth.utils.helpers import AuthenticatedUser
 from config.db import get_async_db
 from core.schemas.tab_group import (
     CreateTabGroupRequest,
+    JoinTabGroupRequest,
     TabGroupItem,
     TabGroupListResponse,
     UpdateTabGroupRequest,
@@ -20,6 +21,7 @@ from core.services.tab_groups_service import (
     create_tab_group,
     delete_tab_group,
     get_tab_group,
+    join_tab_group_by_share_code,
     list_tab_groups,
     update_tab_group,
 )
@@ -71,6 +73,28 @@ async def post_tab_group(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"code": "internal_error", "message": "Unable to create TAB Group"},
+        ) from exc
+
+
+@router.post(
+    "/join",
+    response_model=TabGroupItem,
+    summary="Entra in un TAB Group dal link",
+)
+async def post_join_tab_group(
+    body: JoinTabGroupRequest,
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+) -> TabGroupItem:
+    """Adesione pubblica via share code."""
+    try:
+        return await join_tab_group_by_share_code(db, user, body.share_code)
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "internal_error", "message": "Unable to join TAB Group"},
         ) from exc
 
 

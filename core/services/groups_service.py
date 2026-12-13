@@ -646,12 +646,15 @@ def classify_group_viewer(
     is_member: bool,
     has_pending_invite: bool,
     share_matches: bool,
+    public_visible: bool = False,
 ) -> str:
-    """Come il viewer può vedere questo TAB: membro, invitato, oppure no."""
+    """Come il viewer può vedere questo TAB: membro, invitato, pubblico, oppure no."""
     if is_member:
         return "member"
     if has_pending_invite or share_matches:
         return "invite"
+    if public_visible:
+        return "public"
     return "none"
 
 
@@ -721,16 +724,24 @@ async def read_group_invite(
     )
     offered = (share_code or "").strip()
     share_matches = bool(offered) and offered == (group.share_code or "").strip()
+    neighbors = await load_accepted_neighbor_ids(db, user.id)
+    public_visible = (
+        group.visibility == GroupVisibility.PUBLIC
+        and group.status == GroupStatus.OPEN
+        and booking.scheduled_at > datetime.now(UTC)
+        and (user.id == group.host_user_id or group.host_user_id in neighbors)
+    )
     access = classify_group_viewer(
         is_member=member is not None,
         has_pending_invite=pending is not None,
         share_matches=share_matches,
+        public_visible=public_visible,
     )
     if access == "none":
         raise http_error_group_invite_invalid()
     members = (await _members_by_group_ids(db, [group.id])).get(group.id, [])
     is_host = group.host_user_id == user.id
-    invite_pending = access == "invite"
+    invite_pending = access in {"invite", "public"}
     item = _item(
         booking,
         venue,

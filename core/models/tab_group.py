@@ -15,6 +15,9 @@ class CoreTabGroup(Base):
     """Template di gruppo. Non è una prenotazione."""
 
     __tablename__ = "core_tab_groups"
+    __table_args__ = (
+        UniqueConstraint("share_code", name="uq_core_tab_groups_share_code"),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     host_user_id = Column(
@@ -24,6 +27,7 @@ class CoreTabGroup(Base):
         index=True,
     )
     title = Column(Text, nullable=False)
+    share_code = Column(Text, nullable=True)
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,
