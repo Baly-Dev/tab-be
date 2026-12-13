@@ -23,6 +23,7 @@ from core.schemas.venue_catalog import (
     VenueCatalogMenuWindowItem,
 )
 from core.utils.cursor_pagination import paginate_slice
+from core.utils.slot_capacity import remaining_covers_by_venue
 
 _DEFAULT_TABLE_CAPACITY = 6
 
@@ -165,6 +166,7 @@ def _item_from_row(
     menus: list[VenueCatalogMenuItem],
     images: list[VenueCatalogImageItem],
     table_capacity: int,
+    covers_available: int | None = None,
 ) -> VenueCatalogItem:
     return VenueCatalogItem(
         id=row.id,
@@ -191,6 +193,7 @@ def _item_from_row(
         postal_code=row.postal_code,
         country=row.country,
         table_capacity=table_capacity,
+        covers_available=covers_available,
         menus=menus,
         images=images,
     )
@@ -235,6 +238,18 @@ async def list_published_venues(
         key=_venue_sort_key,
         descending=False,
     )
+    page_ids = [item.id for item in page]
+    capacities = await _table_capacity(db, page_ids)
+    available = await remaining_covers_by_venue(db, page_ids)
+    page = [
+        item.model_copy(
+            update={
+                "table_capacity": capacities.get(item.id, _DEFAULT_TABLE_CAPACITY),
+                "covers_available": available.get(item.id),
+            }
+        )
+        for item in page
+    ]
     return VenueCatalogListResponse(
         items=page,
         next_cursor=next_cursor,
@@ -263,9 +278,11 @@ async def get_published_venue_by_slug(db: AsyncSession, slug: str) -> VenueCatal
     )
     images_by_venue = await _venue_images(db, [row.id])
     capacities = await _table_capacity(db, [row.id])
+    available = await remaining_covers_by_venue(db, [row.id])
     return _item_from_row(
         row,
         menus=menus_by_venue.get(row.id, []),
         images=images_by_venue.get(row.id, []),
         table_capacity=capacities.get(row.id, _DEFAULT_TABLE_CAPACITY),
+        covers_available=available.get(row.id),
     )

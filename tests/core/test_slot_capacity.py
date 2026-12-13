@@ -1,4 +1,11 @@
-from core.utils.slot_capacity import invite_seat_limits
+from datetime import date, datetime
+
+from core.utils.booking_slots import LUNCH_BAND_END_MINUTE, ROME
+from core.utils.slot_capacity import (
+    invite_seat_limits,
+    lunch_search_start,
+    remaining_covers_for_window,
+)
 
 
 def test_reserved_party_caps_invites() -> None:
@@ -55,3 +62,32 @@ def test_roster_held_above_party_size_counts_slot_spare() -> None:
     )
     assert max_party == 12
     assert remaining_extra == 8
+
+
+def test_lunch_search_start_rolls_after_band() -> None:
+    before = datetime(2026, 12, 14, 14, 30, tzinfo=ROME)
+    after = datetime(2026, 12, 14, 14, 31, tzinfo=ROME)
+    assert lunch_search_start(before) == date(2026, 12, 14)
+    assert lunch_search_start(after) == date(2026, 12, 15)
+    assert LUNCH_BAND_END_MINUTE == 14 * 60 + 30
+
+
+def test_remaining_covers_skips_closed_day() -> None:
+    monday = date(2026, 12, 14)
+    remaining = remaining_covers_for_window(
+        start_on=monday,
+        weekday_covers={1: 24, 2: 24},
+        overrides={monday: (True, None)},
+        occupied_by_date={date(2026, 12, 15): 6},
+    )
+    assert remaining == 18
+
+
+def test_remaining_covers_none_when_no_shift() -> None:
+    remaining = remaining_covers_for_window(
+        start_on=date(2026, 12, 14),
+        weekday_covers={},
+        overrides={},
+        occupied_by_date={},
+    )
+    assert remaining is None

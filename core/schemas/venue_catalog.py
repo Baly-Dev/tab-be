@@ -84,6 +84,10 @@ class VenueCatalogItem(BaseModel):
     postal_code: str | None = None
     country: str | None = None
     table_capacity: int = 6
+    covers_available: int | None = Field(
+        default=None,
+        description="Coperti ancora prenotabili sul prossimo pranzo.",
+    )
     menus: list[VenueCatalogMenuItem] = Field(default_factory=list)
     images: list[VenueCatalogImageItem] = Field(default_factory=list)
 
