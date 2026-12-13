@@ -32,6 +32,7 @@ from config.constants import AppRole, UserStatus
 from config.db.async_session import async_session_scope, get_async_engine
 from core.models.user_role import CoreUserRole
 from core.utils.roles import load_user_roles
+from services.redis import get_async_redis_service
 
 
 def _normalize_email(raw: str) -> str:
@@ -67,28 +68,32 @@ async def delete_by_email(
     force_super_admin: bool,
 ) -> uuid.UUID:
     email_norm = _normalize_email(email)
-    async with async_session_scope() as session:
-        user = await session.scalar(select(AuthUser).where(AuthUser.email == email_norm))
-        if user is None:
-            raise SystemExit(f"nessun utente con email {email_norm}")
+    redis = get_async_redis_service()
+    if redis.is_configured:
+        await redis.connect()
+    try:
+        async with async_session_scope() as session:
+            user = await session.scalar(select(AuthUser).where(AuthUser.email == email_norm))
+            if user is None:
+                raise SystemExit(f"nessun utente con email {email_norm}")
 
-        print(
-            f"elimino {email_norm} "
-            f"(id={user.id}, username={user.username}, status={user.status.value})"
-        )
-        if not force_super_admin:
-            await _reject_last_super_admin(session, user.id)
+            print(
+                f"elimino {email_norm} "
+                f"(id={user.id}, username={user.username}, status={user.status.value})"
+            )
+            if not force_super_admin:
+                await _reject_last_super_admin(session, user.id)
 
-        try:
-            await purge_auth_user(session, user)
-        except AccountPurgeError as exc:
-            raise SystemExit(exc.message) from exc
+            try:
+                await purge_auth_user(session, user)
+            except AccountPurgeError as exc:
+                raise SystemExit(exc.message) from exc
 
-        user_id = user.id
-
-    engine = get_async_engine()
-    await engine.dispose()
-    return user_id
+            return user.id
+    finally:
+        if redis.is_configured:
+            await redis.close()
+        await get_async_engine().dispose()
 
 
 def _args() -> argparse.Namespace:
