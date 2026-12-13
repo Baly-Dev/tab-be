@@ -9,6 +9,7 @@ from core.models.interest_category import CoreInterestCategory
 from core.models.menu import CoreVenueMenu, CoreVenueMenuImage, CoreVenueMenuWindow
 from core.models.organization import CoreOrganization, CoreOrganizationAffiliation
 from core.models.profile import CoreProfile
+from core.models.tab_group import CoreTabGroup, CoreTabGroupMember
 from core.models.user_interest import CoreUserInterest
 from core.models.user_role import CoreUserRole
 from core.models.usual_venue import CoreUsualVenue
@@ -24,6 +25,8 @@ __all__ = [
     "CoreOrganization",
     "CoreOrganizationAffiliation",
     "CoreProfile",
+    "CoreTabGroup",
+    "CoreTabGroupMember",
     "CoreOrder",
     "CoreProfileConnection",
     "CoreUserInterest",
