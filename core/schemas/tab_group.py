@@ -23,6 +23,12 @@ class UpdateTabGroupRequest(BaseModel):
     member_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
+class JoinTabGroupRequest(BaseModel):
+    """Entra nel cerchio con il link."""
+
+    share_code: str = Field(min_length=1, max_length=80)
+
+
 class TabGroupItem(BaseModel):
     """Cerchio visibile a host e membri."""
 
@@ -30,6 +36,7 @@ class TabGroupItem(BaseModel):
     title: str
     host_user_id: uuid.UUID
     viewer_is_host: bool
+    share_code: str | None = None
     members: list[ConnectionPeerResponse] = Field(default_factory=list)
 
 

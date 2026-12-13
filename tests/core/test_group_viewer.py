@@ -40,3 +40,15 @@ def test_stranger_cannot_preview() -> None:
         )
         == "none"
     )
+
+
+def test_public_network_tab_can_preview() -> None:
+    assert (
+        classify_group_viewer(
+            is_member=False,
+            has_pending_invite=False,
+            share_matches=False,
+            public_visible=True,
+        )
+        == "public"
+    )

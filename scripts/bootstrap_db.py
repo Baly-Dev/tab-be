@@ -19,7 +19,7 @@ from sqlalchemy.exc import ProgrammingError
 
 from config.db.async_session import get_async_engine
 from db import Base
-from scripts.schema_patches import patch_core_venues
+from scripts.schema_patches import patch_core_tab_groups, patch_core_venues
 
 
 async def bootstrap() -> None:
@@ -28,6 +28,7 @@ async def bootstrap() -> None:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS citext"))
         await conn.run_sync(Base.metadata.create_all)
         await patch_core_venues(conn)
+        await patch_core_tab_groups(conn)
     async with engine.begin() as conn:
         try:
             await conn.execute(text("ALTER TYPE oauth_provider ADD VALUE IF NOT EXISTS 'apple'"))

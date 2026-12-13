@@ -88,3 +88,24 @@ async def share_join_landing(share_code: str) -> HTMLResponse:
         deep_link=deep_link,
     )
     return HTMLResponse(content=body, headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/circle/{share_code}")
+async def share_circle_landing(share_code: str) -> HTMLResponse:
+    """Landing invito a un TAB Group persistente."""
+    code = share_code.strip()
+    if not code:
+        return RedirectResponse(url="/signup", status_code=302)
+    settings = get_settings()
+    public = settings.public_api_url.rstrip("/")
+    canonical = f"{public}/circle/{code}"
+    deep_link = f"tab://circle/{code}"
+    body = render_share_landing_html(
+        page_title="Invito a un TAB Group",
+        og_title="Sei invitato a un TAB Group",
+        og_description="Apri il link per entrare nel cerchio su TAB.",
+        canonical_url=canonical,
+        public_api_url=public,
+        deep_link=deep_link,
+    )
+    return HTMLResponse(content=body, headers={"Cache-Control": "public, max-age=300"})

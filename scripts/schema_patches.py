@@ -34,6 +34,22 @@ async def _ensure_enum(conn: AsyncConnection, type_name: str, enum_cls: type[enu
     )
 
 
+async def patch_core_tab_groups(conn: AsyncConnection) -> None:
+    """Aggiunge ``share_code`` sui TAB Group già creati."""
+    table = await conn.scalar(text("SELECT to_regclass('public.core_tab_groups')"))
+    if table is None:
+        return
+    await conn.execute(
+        text("ALTER TABLE core_tab_groups ADD COLUMN IF NOT EXISTS share_code TEXT"),
+    )
+    await conn.execute(
+        text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_core_tab_groups_share_code "
+            "ON core_tab_groups (share_code) WHERE share_code IS NOT NULL"
+        ),
+    )
+
+
 async def patch_core_venues(conn: AsyncConnection) -> None:
     """Allinea ``core_venues`` al modello [CoreVenue] corrente."""
     table = await conn.scalar(text("SELECT to_regclass('public.core_venues')"))
