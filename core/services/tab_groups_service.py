@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.models.user import AuthUser
@@ -78,6 +79,99 @@ async def create_tab_group(
     await db.commit()
     await db.refresh(group)
     return await _item(db, group, viewer.id)
+
+
+async def get_tab_group(db: AsyncSession, viewer: AuthUser, tab_group_id: uuid.UUID) -> TabGroupItem:
+    """Dettaglio se il viewer è host o membro."""
+    group = await _visible_group(db, viewer.id, tab_group_id)
+    if group is None:
+        raise _http_error("tab_group_not_found", "TAB Group not found.", status.HTTP_404_NOT_FOUND)
+    return await _item(db, group, viewer.id)
+
+
+async def update_tab_group(
+    db: AsyncSession,
+    viewer: AuthUser,
+    tab_group_id: uuid.UUID,
+    *,
+    title: str,
+    member_ids: list[uuid.UUID],
+) -> TabGroupItem:
+    """Host only: rinomina e sostituisce i membri (l'host resta)."""
+    group = await _visible_group(db, viewer.id, tab_group_id)
+    if group is None:
+        raise _http_error("tab_group_not_found", "TAB Group not found.", status.HTTP_404_NOT_FOUND)
+    if group.host_user_id != viewer.id:
+        raise _http_error("tab_group_forbidden", "Only the host can edit this TAB Group.", status.HTTP_403_FORBIDDEN)
+    cleaned = title.strip()
+    if len(cleaned) < 2:
+        raise _http_error("tab_group_title_invalid", "Give the TAB Group a name.")
+    unique_ids: list[uuid.UUID] = []
+    seen: set[uuid.UUID] = set()
+    for member_id in member_ids:
+        if member_id == viewer.id or member_id in seen:
+            continue
+        seen.add(member_id)
+        unique_ids.append(member_id)
+    for member_id in unique_ids:
+        connection = await get_connection_between(db, viewer.id, member_id)
+        if connection is None or connection.status != ConnectionStatus.ACCEPTED:
+            raise _http_error(
+                "tab_group_member_not_connected",
+                "You can only add TABbers from your network.",
+            )
+    group.title = cleaned
+    group.updated_at = datetime.now(timezone.utc)
+    await db.execute(
+        delete(CoreTabGroupMember).where(
+            CoreTabGroupMember.tab_group_id == group.id,
+            CoreTabGroupMember.user_id != viewer.id,
+        ),
+    )
+    for member_id in unique_ids:
+        db.add(CoreTabGroupMember(tab_group_id=group.id, user_id=member_id))
+    await db.commit()
+    await db.refresh(group)
+    return await _item(db, group, viewer.id)
+
+
+async def delete_tab_group(db: AsyncSession, viewer: AuthUser, tab_group_id: uuid.UUID) -> None:
+    """L'host elimina il cerchio; un membro esce."""
+    group = await _visible_group(db, viewer.id, tab_group_id)
+    if group is None:
+        raise _http_error("tab_group_not_found", "TAB Group not found.", status.HTTP_404_NOT_FOUND)
+    if group.host_user_id == viewer.id:
+        await db.delete(group)
+    else:
+        await db.execute(
+            delete(CoreTabGroupMember).where(
+                CoreTabGroupMember.tab_group_id == group.id,
+                CoreTabGroupMember.user_id == viewer.id,
+            ),
+        )
+        group.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+
+
+async def _visible_group(
+    db: AsyncSession,
+    viewer_id: uuid.UUID,
+    tab_group_id: uuid.UUID,
+) -> CoreTabGroup | None:
+    group = await db.get(CoreTabGroup, tab_group_id)
+    if group is None:
+        return None
+    if group.host_user_id == viewer_id:
+        return group
+    member = await db.scalar(
+        select(CoreTabGroupMember.id).where(
+            CoreTabGroupMember.tab_group_id == group.id,
+            CoreTabGroupMember.user_id == viewer_id,
+        ),
+    )
+    if member is None:
+        return None
+    return group
 
 
 async def _item(db: AsyncSession, group: CoreTabGroup, viewer_id: uuid.UUID) -> TabGroupItem:
