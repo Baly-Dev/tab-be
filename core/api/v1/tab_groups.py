@@ -2,14 +2,27 @@
 
 from __future__ import annotations
 
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.utils.helpers import AuthenticatedUser
 from config.db import get_async_db
-from core.schemas.tab_group import CreateTabGroupRequest, TabGroupItem, TabGroupListResponse
-from core.services.tab_groups_service import create_tab_group, list_tab_groups
+from core.schemas.tab_group import (
+    CreateTabGroupRequest,
+    TabGroupItem,
+    TabGroupListResponse,
+    UpdateTabGroupRequest,
+)
+from core.services.tab_groups_service import (
+    create_tab_group,
+    delete_tab_group,
+    get_tab_group,
+    list_tab_groups,
+    update_tab_group,
+)
 
 router = APIRouter()
 
@@ -58,4 +71,77 @@ async def post_tab_group(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"code": "internal_error", "message": "Unable to create TAB Group"},
+        ) from exc
+
+
+@router.get(
+    "/{tab_group_id}",
+    response_model=TabGroupItem,
+    summary="Dettaglio TAB Group",
+)
+async def get_tab_group_item(
+    tab_group_id: uuid.UUID,
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+) -> TabGroupItem:
+    """Cerchio visibile a host e membri."""
+    try:
+        return await get_tab_group(db, user, tab_group_id)
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "internal_error", "message": "Unable to load TAB Group"},
+        ) from exc
+
+
+@router.patch(
+    "/{tab_group_id}",
+    response_model=TabGroupItem,
+    summary="Aggiorna TAB Group",
+)
+async def patch_tab_group(
+    tab_group_id: uuid.UUID,
+    body: UpdateTabGroupRequest,
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+) -> TabGroupItem:
+    """Host: nome e membri."""
+    try:
+        return await update_tab_group(
+            db,
+            user,
+            tab_group_id,
+            title=body.title,
+            member_ids=body.member_ids,
+        )
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "internal_error", "message": "Unable to update TAB Group"},
+        ) from exc
+
+
+@router.delete(
+    "/{tab_group_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Elimina o esci dal TAB Group",
+)
+async def remove_tab_group(
+    tab_group_id: uuid.UUID,
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+) -> None:
+    """Host elimina; membro esce."""
+    try:
+        await delete_tab_group(db, user, tab_group_id)
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "internal_error", "message": "Unable to leave TAB Group"},
         ) from exc

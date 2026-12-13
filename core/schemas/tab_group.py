@@ -16,6 +16,13 @@ class CreateTabGroupRequest(BaseModel):
     member_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
+class UpdateTabGroupRequest(BaseModel):
+    """Aggiorna nome e membri. Solo l'host."""
+
+    title: str = Field(min_length=1, max_length=80)
+    member_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
 class TabGroupItem(BaseModel):
     """Cerchio visibile a host e membri."""
 
