@@ -1,0 +1,129 @@
+"""TAB Group persistenti: template da cui aprire i TAB."""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import HTTPException, status
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from auth.models.user import AuthUser
+from config.constants import ConnectionStatus
+from core.models.profile import CoreProfile
+from core.models.tab_group import CoreTabGroup, CoreTabGroupMember
+from core.schemas.connection import ConnectionPeerResponse
+from core.schemas.tab_group import TabGroupItem, TabGroupListResponse
+from core.utils.connections import get_connection_between
+
+
+def _http_error(code: str, message: str, code_status: int = status.HTTP_400_BAD_REQUEST) -> HTTPException:
+    return HTTPException(status_code=code_status, detail={"code": code, "message": message})
+
+
+async def list_tab_groups(db: AsyncSession, viewer: AuthUser) -> TabGroupListResponse:
+    """Cerchi in cui il viewer è host o membro."""
+    member_group_ids = select(CoreTabGroupMember.tab_group_id).where(
+        CoreTabGroupMember.user_id == viewer.id,
+    )
+    rows = list(
+        (
+            await db.scalars(
+                select(CoreTabGroup)
+                .where(
+                    or_(
+                        CoreTabGroup.host_user_id == viewer.id,
+                        CoreTabGroup.id.in_(member_group_ids),
+                    ),
+                )
+                .order_by(CoreTabGroup.updated_at.desc(), CoreTabGroup.id.desc()),
+            )
+        ).all(),
+    )
+    items = [await _item(db, row, viewer.id) for row in rows]
+    return TabGroupListResponse(items=items)
+
+
+async def create_tab_group(
+    db: AsyncSession,
+    viewer: AuthUser,
+    *,
+    title: str,
+    member_ids: list[uuid.UUID],
+) -> TabGroupItem:
+    """Crea il cerchio. I membri devono essere connessioni accettate."""
+    cleaned = title.strip()
+    if len(cleaned) < 2:
+        raise _http_error("tab_group_title_invalid", "Give the TAB Group a name.")
+    unique_ids: list[uuid.UUID] = []
+    seen: set[uuid.UUID] = set()
+    for member_id in member_ids:
+        if member_id == viewer.id or member_id in seen:
+            continue
+        seen.add(member_id)
+        unique_ids.append(member_id)
+    for member_id in unique_ids:
+        connection = await get_connection_between(db, viewer.id, member_id)
+        if connection is None or connection.status != ConnectionStatus.ACCEPTED:
+            raise _http_error(
+                "tab_group_member_not_connected",
+                "You can only add TABbers from your network.",
+            )
+    group = CoreTabGroup(host_user_id=viewer.id, title=cleaned)
+    db.add(group)
+    await db.flush()
+    db.add(CoreTabGroupMember(tab_group_id=group.id, user_id=viewer.id))
+    for member_id in unique_ids:
+        db.add(CoreTabGroupMember(tab_group_id=group.id, user_id=member_id))
+    await db.commit()
+    await db.refresh(group)
+    return await _item(db, group, viewer.id)
+
+
+async def _item(db: AsyncSession, group: CoreTabGroup, viewer_id: uuid.UUID) -> TabGroupItem:
+    member_ids = list(
+        (
+            await db.scalars(
+                select(CoreTabGroupMember.user_id).where(
+                    CoreTabGroupMember.tab_group_id == group.id,
+                ),
+            )
+        ).all(),
+    )
+    ordered = [group.host_user_id]
+    for member_id in member_ids:
+        if member_id != group.host_user_id:
+            ordered.append(member_id)
+    members = [await _peer(db, user_id) for user_id in ordered]
+    members = [peer for peer in members if peer is not None]
+    return TabGroupItem(
+        id=group.id,
+        title=group.title,
+        host_user_id=group.host_user_id,
+        viewer_is_host=group.host_user_id == viewer_id,
+        members=members,
+    )
+
+
+async def _peer(db: AsyncSession, user_id: uuid.UUID) -> ConnectionPeerResponse | None:
+    user = await db.get(AuthUser, user_id)
+    if user is None:
+        return None
+    profile = await db.get(CoreProfile, user_id)
+    return ConnectionPeerResponse(
+        id=user.id,
+        username=str(user.username),
+        first_name=str(profile.first_name) if profile is not None else None,
+        last_name=str(profile.last_name) if profile is not None else None,
+        avatar_url=profile.avatar_url if profile is not None else None,
+        current_job_position=(
+            str(profile.current_job_position)
+            if profile is not None and profile.current_job_position
+            else None
+        ),
+        residence_city=(
+            str(profile.residence_city)
+            if profile is not None and profile.residence_city
+            else None
+        ),
+    )
