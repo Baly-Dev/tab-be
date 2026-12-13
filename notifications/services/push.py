@@ -51,6 +51,9 @@ async def send_push_to_user(
             data={
                 "type": notification_type.value,
                 "deep_link": str(payload.get("deep_link") or ""),
+                "title": title,
+                "body": body,
+                "share_code": str(payload.get("share_code") or ""),
             },
         )
 

@@ -491,6 +491,7 @@ def _item(
     group: CoreGroup | None,
     *,
     is_host: bool = True,
+    invite_pending: bool = False,
     members: list[BookingGroupMemberItem] | None = None,
 ) -> PastBookingItem:
     return PastBookingItem(
@@ -506,6 +507,7 @@ def _item(
         party_size=int(booking.party_size),
         note=booking.note,
         is_host=is_host,
+        invite_pending=invite_pending,
         group=_group_item(group, members=members or []),
     )
 

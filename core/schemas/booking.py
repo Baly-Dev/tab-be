@@ -79,6 +79,10 @@ class PastBookingItem(BaseModel):
         default=True,
         description="False se l'utente è solo membro del gruppo, non host.",
     )
+    invite_pending: bool = Field(
+        default=False,
+        description="True se il viewer deve ancora accettare l'invito.",
+    )
     group: BookingGroupItem | None = Field(
         default=None,
         description="Presente se la prenotazione è un tavolo di gruppo, anche se chiuso.",

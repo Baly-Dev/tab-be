@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from config.constants import NotificationType
 
@@ -33,6 +35,64 @@ def _venue_label(payload: dict[str, Any]) -> str:
     return name or "il locale"
 
 
+_IT_MONTHS = (
+    "gen",
+    "feb",
+    "mar",
+    "apr",
+    "mag",
+    "giu",
+    "lug",
+    "ago",
+    "set",
+    "ott",
+    "nov",
+    "dic",
+)
+_EN_MONTHS = (
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+)
+
+
+def _slot_label(payload: dict[str, Any], lang: str) -> str | None:
+    """Data e ora del pranzo, nel fuso del locale. Es. ``12 dic · 13:00``."""
+    raw = str(payload.get("scheduled_at") or "").strip()
+    if not raw:
+        return None
+    try:
+        moment = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    zone_name = str(payload.get("timezone") or "Europe/Rome").strip() or "Europe/Rome"
+    try:
+        zone = ZoneInfo(zone_name)
+    except ZoneInfoNotFoundError:
+        zone = ZoneInfo("Europe/Rome")
+    local = moment.astimezone(zone)
+    months = _EN_MONTHS if lang == "en" else _IT_MONTHS
+    clock = local.strftime("%H:%M")
+    return f"{local.day} {months[local.month - 1]} · {clock}"
+
+
+def _with_slot(body: str, slot: str | None) -> str:
+    if not slot:
+        return body
+    return f"{body} · {slot}"
+
+
 def render_push_copy(
     notification_type: NotificationType,
     payload: dict[str, Any],
@@ -46,15 +106,16 @@ def render_push_copy(
     tab_title = str(payload.get("tab_title") or "").strip()
 
     if notification_type == NotificationType.TAB_INVITE:
+        slot = _slot_label(payload, lang)
         if lang == "en":
             body = f"{actor} invited you to a TAB"
             if tab_title:
                 body = f'{actor} invited you to "{tab_title}"'
-            return "TAB invite", body
+            return "TAB invite", _with_slot(body, slot)
         body = f"{actor} ti ha invitato a un TAB"
         if tab_title:
             body = f'{actor} ti ha invitato al TAB "{tab_title}"'
-        return "Invito a un TAB", body
+        return "Invito a un TAB", _with_slot(body, slot)
 
     if notification_type == NotificationType.BOOKING_CONFIRMED:
         if lang == "en":

@@ -13,12 +13,15 @@ def test_tab_invite_it() -> None:
             "actor_first_name": "Elena",
             "actor_last_name": "Rossi",
             "tab_title": "TAB Isola",
+            "scheduled_at": "2026-12-12T12:00:00+00:00",
+            "timezone": "Europe/Rome",
         },
         locale="it",
     )
     assert title == "Invito a un TAB"
     assert "Elena Rossi" in body
     assert "TAB Isola" in body
+    assert "12 dic · 13:00" in body
 
 
 def test_booking_confirmed_en() -> None:

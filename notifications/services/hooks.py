@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.models.user import AuthUser
-from config.constants import NotificationType, PartyKind
+from config.constants import GroupInviteStatus, NotificationType, PartyKind
 from core.models.booking import CoreBooking
 from core.models.group import CoreGroup, CoreGroupInvite
 from core.models.connection import CoreProfileConnection
@@ -121,10 +121,19 @@ async def notify_tab_invites_for_group(
     booking = await db.get(CoreBooking, group.booking_id)
     venue = await db.get(CoreVenue, booking.venue_id) if booking is not None else None
     venue_name = str(venue.name) if venue is not None else None
+    scheduled_at = booking.scheduled_at if booking is not None else None
+    timezone = str(venue.timezone) if venue is not None and venue.timezone else None
+    share_code = (group.share_code or "").strip()
+    deep_link = f"/groups/{group.id}"
+    if share_code:
+        deep_link = f"{deep_link}?share={share_code}"
     invites = list(
         (
             await db.scalars(
-                select(CoreGroupInvite).where(CoreGroupInvite.group_id == group.id),
+                select(CoreGroupInvite).where(
+                    CoreGroupInvite.group_id == group.id,
+                    CoreGroupInvite.status == GroupInviteStatus.PENDING,
+                ),
             )
         ).all()
     )
@@ -140,7 +149,10 @@ async def notify_tab_invites_for_group(
                 actor=actor_snapshot,
                 tab_title=str(group.title) if group.title else None,
                 venue_name=venue_name,
-                deep_link=f"/groups/{group.id}",
+                deep_link=deep_link,
+                share_code=share_code or None,
+                scheduled_at=scheduled_at,
+                timezone=timezone,
             ),
             dedup_key=f"tab_invite:{invite.id}",
         )

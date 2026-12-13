@@ -31,18 +31,22 @@ from core.services.bookings_service import (
     list_open_host_bookings,
     list_past_host_bookings,
 )
-from core.utils.cursor_pagination import clamp_limit
 from core.services.groups_explore_service import list_network_public_groups
 from core.services.groups_service import (
+    accept_group_invite,
     convert_booking_to_group,
+    decline_group_invite,
     group_capacity_for_booking,
     invite_to_group_booking,
     join_group_by_share_code,
     join_public_group,
     leave_group_booking,
+    preview_group_by_share_code,
+    read_group_invite,
     remove_group_member_by_host,
     update_group_visibility,
 )
+from core.utils.cursor_pagination import clamp_limit
 
 router = APIRouter()
 
@@ -263,6 +267,107 @@ async def post_join_group(
             detail={
                 "code": "internal_error",
                 "message": "Unable to join group",
+            },
+        ) from exc
+
+
+@router.get(
+    "/groups/join",
+    response_model=HostBookingItem,
+    summary="Anteprima di un TAB dal link",
+)
+async def get_join_group_preview(
+    user: AuthenticatedUser,
+    share_code: str = Query(..., min_length=1),
+    db: AsyncSession = Depends(get_async_db),
+) -> HostBookingItem:
+    """Dettaglio del tavolo senza sedersi. Accetta solo con POST /groups/join."""
+    try:
+        return await preview_group_by_share_code(db, user, share_code)
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "internal_error",
+                "message": "Unable to load group invite",
+            },
+        ) from exc
+
+
+@router.get(
+    "/groups/{group_id}/invite",
+    response_model=HostBookingItem,
+    summary="Anteprima di un invito a un TAB",
+)
+async def get_group_invite(
+    group_id: uuid.UUID,
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+    share: str | None = Query(default=None),
+) -> HostBookingItem:
+    """Dettaglio del tavolo per membro, invitato o chi ha il link. Non siede."""
+    try:
+        return await read_group_invite(db, user, group_id, share_code=share)
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "internal_error",
+                "message": "Unable to load group invite",
+            },
+        ) from exc
+
+
+@router.post(
+    "/groups/{group_id}/accept",
+    response_model=HostBookingItem,
+    summary="Accetta un invito a un TAB",
+)
+async def post_accept_group_invite(
+    group_id: uuid.UUID,
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+) -> HostBookingItem:
+    """Siede l'invitato. Fallisce se l'invito non è più in sospeso."""
+    try:
+        return await accept_group_invite(db, user, group_id)
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "internal_error",
+                "message": "Unable to accept group invite",
+            },
+        ) from exc
+
+
+@router.post(
+    "/groups/{group_id}/decline",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Rifiuta un invito a un TAB",
+)
+async def post_decline_group_invite(
+    group_id: uuid.UUID,
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+) -> None:
+    """Chiude l'invito senza aggiungere l'utente al roster."""
+    try:
+        await decline_group_invite(db, user, group_id)
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "internal_error",
+                "message": "Unable to decline group invite",
             },
         ) from exc
 

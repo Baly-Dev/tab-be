@@ -27,12 +27,12 @@ from core.errors.booking_errors import (
     http_error_group_convert_forbidden,
     http_error_group_full,
     http_error_group_invite_expired,
-    http_error_group_join_forbidden,
     http_error_group_invite_invalid,
+    http_error_group_join_forbidden,
     http_error_group_leave_forbidden,
     http_error_group_remove_forbidden,
-    http_error_group_visibility_forbidden,
     http_error_group_slot_full,
+    http_error_group_visibility_forbidden,
 )
 from core.errors.venue_errors import http_error_venue_not_found
 from core.models.booking import CoreBooking
@@ -639,3 +639,158 @@ async def _limits(
         grow=grow,
         roster_held=roster_held,
     )
+
+
+def classify_group_viewer(
+    *,
+    is_member: bool,
+    has_pending_invite: bool,
+    share_matches: bool,
+) -> str:
+    """Come il viewer può vedere questo TAB: membro, invitato, oppure no."""
+    if is_member:
+        return "member"
+    if has_pending_invite or share_matches:
+        return "invite"
+    return "none"
+
+
+async def _pending_invite_for_viewer(
+    db: AsyncSession,
+    user: AuthUser,
+    group_id: object,
+) -> tuple[CoreGroup, CoreGroupInvite, CoreBooking, CoreVenue]:
+    """TAB visibile solo a chi ha un invito ancora in sospeso."""
+    group = await db.get(CoreGroup, group_id)
+    if group is None:
+        raise http_error_group_invite_invalid()
+    invite = await db.scalar(
+        select(CoreGroupInvite).where(
+            CoreGroupInvite.group_id == group.id,
+            CoreGroupInvite.invitee_id == user.id,
+            CoreGroupInvite.status == GroupInviteStatus.PENDING,
+        ),
+    )
+    if invite is None:
+        raise http_error_group_invite_invalid()
+    booking = await db.get(CoreBooking, group.booking_id)
+    if booking is None:
+        raise http_error_group_invite_invalid()
+    venue = await db.get(CoreVenue, booking.venue_id)
+    if venue is None:
+        raise http_error_venue_not_found()
+    return group, invite, booking, venue
+
+
+async def _group_booking_venue(
+    db: AsyncSession,
+    group_id: object,
+) -> tuple[CoreGroup, CoreBooking, CoreVenue]:
+    group = await db.get(CoreGroup, group_id)
+    if group is None:
+        raise http_error_group_invite_invalid()
+    booking = await db.get(CoreBooking, group.booking_id)
+    if booking is None:
+        raise http_error_group_invite_invalid()
+    venue = await db.get(CoreVenue, booking.venue_id)
+    if venue is None:
+        raise http_error_venue_not_found()
+    return group, booking, venue
+
+
+async def read_group_invite(
+    db: AsyncSession,
+    user: AuthUser,
+    group_id: object,
+    share_code: str | None = None,
+) -> HostBookingItem:
+    """Dettaglio del TAB: membro, invitato in sospeso, o anteprima dal link."""
+    group, booking, venue = await _group_booking_venue(db, group_id)
+    member = await db.scalar(
+        select(CoreGroupMember).where(
+            CoreGroupMember.group_id == group.id,
+            CoreGroupMember.user_id == user.id,
+        ),
+    )
+    pending = await db.scalar(
+        select(CoreGroupInvite).where(
+            CoreGroupInvite.group_id == group.id,
+            CoreGroupInvite.invitee_id == user.id,
+            CoreGroupInvite.status == GroupInviteStatus.PENDING,
+        ),
+    )
+    offered = (share_code or "").strip()
+    share_matches = bool(offered) and offered == (group.share_code or "").strip()
+    access = classify_group_viewer(
+        is_member=member is not None,
+        has_pending_invite=pending is not None,
+        share_matches=share_matches,
+    )
+    if access == "none":
+        raise http_error_group_invite_invalid()
+    members = (await _members_by_group_ids(db, [group.id])).get(group.id, [])
+    is_host = group.host_user_id == user.id
+    invite_pending = access == "invite"
+    item = _item(
+        booking,
+        venue,
+        group,
+        is_host=is_host,
+        invite_pending=invite_pending,
+        members=members,
+    )
+    if item.group is None:
+        raise http_error_group_invite_invalid()
+    if invite_pending:
+        return item.model_copy(
+            update={"group": item.group.model_copy(update={"share_code": None})},
+        )
+    return item
+
+
+async def preview_group_by_share_code(
+    db: AsyncSession,
+    user: AuthUser,
+    share_code: str,
+) -> HostBookingItem:
+    """Anteprima dal link, senza sedersi al tavolo."""
+    code = (share_code or "").strip()
+    if not code:
+        raise http_error_group_invite_invalid()
+    group = await db.scalar(select(CoreGroup).where(CoreGroup.share_code == code))
+    if group is None:
+        raise http_error_group_invite_invalid()
+    return await read_group_invite(db, user, group.id, share_code=code)
+
+
+async def accept_group_invite(
+    db: AsyncSession,
+    user: AuthUser,
+    group_id: object,
+    *,
+    now: datetime | None = None,
+) -> HostBookingItem:
+    """Accetta l'invito di rete e siede l'utente al tavolo."""
+    moment = now if now is not None else datetime.now(UTC)
+    group, _invite, booking, _venue = await _pending_invite_for_viewer(db, user, group_id)
+    seated = await _seat_user_on_group(db, user, group, booking, moment=moment)
+    members = (await _members_by_group_ids(db, [group.id])).get(group.id, [])
+    if seated.group is None:
+        return seated
+    return seated.model_copy(
+        update={"group": seated.group.model_copy(update={"members": members})},
+    )
+
+
+async def decline_group_invite(
+    db: AsyncSession,
+    user: AuthUser,
+    group_id: object,
+    *,
+    now: datetime | None = None,
+) -> None:
+    """Rifiuta un invito ancora in sospeso, senza sedersi al tavolo."""
+    moment = now if now is not None else datetime.now(UTC)
+    _group, invite, _booking, _venue = await _pending_invite_for_viewer(db, user, group_id)
+    invite.decline(moment)
+    await db.commit()

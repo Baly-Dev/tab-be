@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,8 +55,11 @@ def tab_invite_payload(
     tab_title: str | None,
     venue_name: str | None,
     deep_link: str,
+    share_code: str | None = None,
+    scheduled_at: datetime | None = None,
+    timezone: str | None = None,
 ) -> dict[str, Any]:
-    return {
+    payload: dict[str, Any] = {
         **actor,
         "entity_type": "tab_invite",
         "entity_id": str(invite_id),
@@ -64,6 +68,15 @@ def tab_invite_payload(
         "venue_name": venue_name,
         "deep_link": deep_link,
     }
+    code = (share_code or "").strip()
+    if code:
+        payload["share_code"] = code
+    if scheduled_at is not None:
+        payload["scheduled_at"] = scheduled_at.isoformat()
+    zone = (timezone or "").strip()
+    if zone:
+        payload["timezone"] = zone
+    return payload
 
 
 def booking_payload(
