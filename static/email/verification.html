@@ -1,0 +1,44 @@
+<!--
+  Soggetto: Conferma il tuo indirizzo email
+  Anteprima: Il link resta valido per 72 ore.
+  Parametri: logo_url, first_name, verification_url
+-->
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conferma il tuo indirizzo email</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f0e7;">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">Il link resta valido per 72 ore.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f0e7;">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #dfddd2;border-radius:16px;">
+          <tr>
+            <td style="padding:40px 36px 32px;">
+              <img src="{{ params.logo_url }}" width="160" height="75" alt="TAB" style="display:block;border:0;outline:none;text-decoration:none;margin:0 0 28px;">
+              <h1 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:32px;line-height:1.05;font-weight:400;letter-spacing:-0.4px;color:#25251f;">Conferma l'indirizzo email</h1>
+              {% if params.first_name %}
+              <p style="margin:0 0 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#57534e;">Gentile {{ params.first_name }},</p>
+              {% else %}
+              <p style="margin:0 0 12px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#57534e;">Buongiorno,</p>
+              {% endif %}
+              <p style="margin:0 0 28px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#57534e;">Per attivare l'account, conferma che questo indirizzo email ti appartiene.</p>
+              <table role="presentation" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td bgcolor="#124650" style="border-radius:999px;">
+                    <a href="{{ params.verification_url }}" style="display:inline-block;padding:14px 28px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:14px;font-weight:500;line-height:1;color:#ffffff;text-decoration:none;border-radius:999px;">Conferma l'indirizzo email</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #f0eee6;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.4;color:#78716c;">Il link scade tra 72 ore. Se non hai creato tu l'account, ignora questo messaggio.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
