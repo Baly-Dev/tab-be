@@ -70,7 +70,7 @@ async def request_connection(
     await db.flush()
     await db.commit()
     db.refresh(connection)
-    _send_connection_request_email(db, recipient=target, actor=viewer)
+    await _send_connection_request_email(db, recipient=target, actor=viewer)
     from notifications.services.hooks import notify_connection_requested
 
     await notify_connection_requested(
@@ -357,22 +357,27 @@ async def _person_names(db: AsyncSession, user_id: uuid.UUID) -> tuple[str, str]
     return profile.full_name, profile.given_name
 
 
-def _send_connection_request_email(db: AsyncSession, *, recipient: AuthUser, actor: AuthUser) -> None:
+async def _send_connection_request_email(
+    db: AsyncSession,
+    *,
+    recipient: AuthUser,
+    actor: AuthUser,
+) -> None:
     """Email transazionale dopo il commit della richiesta. Un errore Brevo non annulla la richiesta."""
     from services.brevo import get_brevo_service
 
     if not recipient.email:
         return
     try:
-        _, recipient_first_name = _person_names(db, recipient.id)
-        actor_name, actor_first_name = _person_names(db, actor.id)
+        _, recipient_first_name = await _person_names(db, recipient.id)
+        actor_name, actor_first_name = await _person_names(db, actor.id)
         if not actor_name:
             actor_name = str(actor.username or "").strip()
         get_brevo_service().send_connection_request_email(
             email=str(recipient.email),
-            first_name=recipient_first_name or "there",
+            first_name=recipient_first_name or "",
             actor_name=actor_name,
-            actor_first_name=actor_first_name,
+            actor_first_name=actor_first_name or "",
         )
     except Exception:
         logger.exception(

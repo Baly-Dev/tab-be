@@ -8,13 +8,13 @@ from fastapi import APIRouter
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from config import get_settings
-from web_share.pages import BRAND_ICON_PATH, render_share_landing_html
+from web_share.pages import BRAND_ICON_PATH, BRAND_WORDMARK_PATH, render_share_landing_html
 
 router = APIRouter(include_in_schema=False)
 
-_STATIC_BRAND = (
-    Path(__file__).resolve().parent.parent / "static" / "brand" / "tab_app_icon.png"
-)
+_BRAND_DIR = Path(__file__).resolve().parent.parent / "static" / "brand"
+_STATIC_BRAND = _BRAND_DIR / "tab_app_icon.png"
+_STATIC_WORDMARK = _BRAND_DIR / "tab_wordmark.png"
 
 _PUBLIC_IMAGE_HEADERS = {
     "Cache-Control": "public, max-age=31536000, immutable",
@@ -30,6 +30,17 @@ async def tab_brand_app_icon() -> FileResponse:
         _STATIC_BRAND,
         media_type="image/png",
         filename="tab-app-icon.png",
+        headers=_PUBLIC_IMAGE_HEADERS,
+    )
+
+
+@router.get(BRAND_WORDMARK_PATH)
+async def tab_brand_wordmark() -> FileResponse:
+    """Wordmark TAB per le email transazionali."""
+    return FileResponse(
+        _STATIC_WORDMARK,
+        media_type="image/png",
+        filename="tab-wordmark.png",
         headers=_PUBLIC_IMAGE_HEADERS,
     )
 

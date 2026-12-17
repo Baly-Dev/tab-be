@@ -12,6 +12,7 @@ import httpx
 
 from auth.utils.tokens import create_email_verify_token
 from config import Settings, get_settings
+from web_share.pages import BRAND_WORDMARK_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -75,10 +76,12 @@ class BrevoService:
         if template_id <= 0:
             raise ValueError("template_id must be a positive integer")
 
+        branded = dict(params)
+        branded.setdefault("logo_url", self.logo_url())
         payload: dict[str, Any] = {
             "to": [{"email": to_email}],
             "templateId": template_id,
-            "params": params,
+            "params": branded,
         }
         sender_email = self._settings.email_sender_email.strip()
         if sender_email:
@@ -103,6 +106,15 @@ class BrevoService:
                 )
             response.raise_for_status()
 
+    def logo_url(self) -> str:
+        """PNG del wordmark, servito da ``GET /brand/tab-wordmark.png``."""
+        base = self._settings.public_api_url.strip().rstrip("/")
+        return f"{base}{BRAND_WORDMARK_PATH}"
+
+    @staticmethod
+    def _safe_first_name(first_name: str) -> str:
+        return (first_name or "").strip()
+
     def build_verification_link(self, user_id: uuid.UUID, email: str) -> str:
         """URL FE con query ``token`` (JWT verifica email)."""
         token = create_email_verify_token(user_id, email)
@@ -111,7 +123,7 @@ class BrevoService:
         return f"{base}{sep}{urlencode({'token': token})}"
 
     def _verification_template_params(self, *, link: str, first_name: str) -> dict[str, str]:
-        safe_name = first_name.strip() or "there"
+        safe_name = self._safe_first_name(first_name)
         link_key = (
             self._settings.brevo_email_verification_link_param.strip() or "verification_url"
         )
@@ -159,7 +171,7 @@ class BrevoService:
         return f"{base}{sep}{urlencode({'token': plain_token})}"
 
     def _password_reset_template_params(self, *, link: str, first_name: str) -> dict[str, str]:
-        safe_name = first_name.strip() or "there"
+        safe_name = self._safe_first_name(first_name)
         link_key = self._settings.brevo_password_reset_link_param.strip() or "reset_url"
         params: dict[str, str] = {link_key: link}
         first_param = self._settings.brevo_password_reset_first_name_param.strip()
@@ -211,7 +223,7 @@ class BrevoService:
         event_title: str,
         extra_params: dict[str, str] | None = None,
     ) -> dict[str, str]:
-        safe_name = first_name.strip() or "there"
+        safe_name = self._safe_first_name(first_name)
         params: dict[str, str] = {
             key: value for key, value in (extra_params or {}).items() if value
         }
@@ -462,13 +474,13 @@ class BrevoService:
                 template_id,
             )
             return
-        safe_name = first_name.strip() or "there"
+        safe_name = self._safe_first_name(first_name)
+        visible_actor = actor_name.strip() or "Un utente TAB"
         params: dict[str, str] = {
             "first_name": safe_name,
+            "actor_name": visible_actor,
             "connection_url": self.build_frontend_link("/network?scope=incoming"),
         }
-        if actor_name.strip():
-            params["actor_name"] = actor_name.strip()
         if actor_first_name.strip():
             params["actor_first_name"] = actor_first_name.strip()
         try:
@@ -528,7 +540,7 @@ class BrevoService:
         return self._settings.event_detail_frontend_url.strip().rstrip("/")
 
     def _welcome_template_params(self, *, first_name: str, link: str) -> dict[str, str]:
-        safe_name = first_name.strip() or "there"
+        safe_name = self._safe_first_name(first_name)
         params: dict[str, str] = {}
         first_param = self._settings.brevo_welcome_first_name_param.strip()
         if first_param:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 
 BRAND_ICON_PATH = "/brand/tab-app-icon.png"
+BRAND_WORDMARK_PATH = "/brand/tab-wordmark.png"
 
 
 def public_brand_image_url(public_api_url: str) -> str:
