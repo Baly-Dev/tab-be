@@ -9,6 +9,11 @@ from typing import Self
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from core.utils.age import require_adult_birth_date
+from core.utils.communication_prefs import (
+    EMAIL_ALERT_TYPES,
+    PUSH_ALERT_TYPES,
+    unknown_alert_keys,
+)
 from services.storage import PublicMediaUrl
 
 _OPTIONAL_PROFILE_STR_FIELDS = (
@@ -52,6 +57,10 @@ class UpdateMeRequest(BaseModel):
     max_distance_meters: int | None = Field(default=None, ge=0, le=50_000)
     dietary_notes: str | None = Field(default=None, max_length=500)
     prefers_meal_vouchers: bool | None = None
+    email_notifications_enabled: bool | None = None
+    push_notifications_enabled: bool | None = None
+    email_alert_prefs: dict[str, bool] | None = None
+    push_alert_prefs: dict[str, bool] | None = None
     interest_ids: list[uuid.UUID] | None = Field(
         default=None,
         max_length=64,
@@ -84,6 +93,26 @@ class UpdateMeRequest(BaseModel):
             raise ValueError("Expected string or null")
         s = v.strip()
         return s if s else None
+
+    @field_validator("email_alert_prefs")
+    @classmethod
+    def validate_email_alert_keys(cls, value: dict[str, bool] | None) -> dict[str, bool] | None:
+        if value is None:
+            return None
+        unknown = unknown_alert_keys(value, EMAIL_ALERT_TYPES)
+        if unknown:
+            raise ValueError(f"Unknown email alert keys: {', '.join(sorted(unknown))}")
+        return value
+
+    @field_validator("push_alert_prefs")
+    @classmethod
+    def validate_push_alert_keys(cls, value: dict[str, bool] | None) -> dict[str, bool] | None:
+        if value is None:
+            return None
+        unknown = unknown_alert_keys(value, PUSH_ALERT_TYPES)
+        if unknown:
+            raise ValueError(f"Unknown push alert keys: {', '.join(sorted(unknown))}")
+        return value
 
     @model_validator(mode="after")
     def dedupe_interest_ids(self) -> Self:

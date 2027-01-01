@@ -54,6 +54,8 @@ docs/
 *.pem
 *.p12
 *.pfx
+*firebase-adminsdk*.json
+*service-account*.json
 
 # Python
 __pycache__/

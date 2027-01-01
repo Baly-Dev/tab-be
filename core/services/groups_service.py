@@ -48,6 +48,7 @@ from core.services.bookings_service import (
     CANCELLABLE_STATUSES,
     _item,
     _members_by_group_ids,
+    expire_stale_group_holds,
     release_group_booking_if_ready,
 )
 from core.utils.booking_conflicts import assert_invitees_allowed
@@ -205,7 +206,13 @@ async def _seat_user_on_group(
     *,
     moment: datetime,
 ) -> HostBookingItem:
-    if booking.scheduled_at <= moment or group.status != GroupStatus.OPEN:
+    await expire_stale_group_holds(db, now=moment)
+    await db.refresh(booking)
+    if (
+        booking.scheduled_at <= moment
+        or group.status != GroupStatus.OPEN
+        or booking.status == BookingStatus.CANCELLED
+    ):
         raise http_error_group_invite_expired()
     if booking.host_user_id == user.id:
         raise http_error_group_already_member()
@@ -381,6 +388,7 @@ async def invite_to_group_booking(
 ) -> HostBookingItem:
     """Qualsiasi TABber può invitare dal network se restano posti."""
     moment = now if now is not None else datetime.now(UTC)
+    await expire_stale_group_holds(db, now=moment)
     booking, group = await _group_access(db, user, booking_id)
     if booking.status not in CANCELLABLE_STATUSES:
         raise http_error_booking_not_cancellable()

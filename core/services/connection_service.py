@@ -13,16 +13,6 @@ from auth.models.user import AuthUser
 from auth.utils.registration import is_registration_complete
 from config import UserStatus
 from config.constants import ConnectionStatus
-from core.models.connection import CoreProfileConnection
-from core.models.profile import CoreProfile
-from core.schemas.connection import (
-    ConnectionListResponse,
-    ConnectionPeerResponse,
-    ConnectionResponse,
-)
-from core.utils.cursor_pagination import paginate_slice
-from core.schemas.public_profile import ViewerConnectionContext
-from core.schemas.user_connections import ProfileConnectionPeerResponse
 from core.errors.connection_errors import (
     AlreadyConnectedError,
     CannotConnectToSelfError,
@@ -32,7 +22,18 @@ from core.errors.connection_errors import (
     InvalidConnectionActionError,
     TargetUserNotFoundError,
 )
+from core.models.connection import CoreProfileConnection
+from core.models.profile import CoreProfile
+from core.schemas.connection import (
+    ConnectionListResponse,
+    ConnectionPeerResponse,
+    ConnectionResponse,
+)
+from core.schemas.public_profile import ViewerConnectionContext
+from core.schemas.user_connections import ProfileConnectionPeerResponse
+from core.utils.communication_prefs import allows_product_email
 from core.utils.connections import get_connection_between
+from core.utils.cursor_pagination import paginate_slice
 
 logger = logging.getLogger(__name__)
 
@@ -367,6 +368,9 @@ async def _send_connection_request_email(
     from services.brevo import get_brevo_service
 
     if not recipient.email:
+        return
+    profile = await db.get(CoreProfile, recipient.id)
+    if not allows_product_email(profile, alert_type="connection_request"):
         return
     try:
         _, recipient_first_name = await _person_names(db, recipient.id)

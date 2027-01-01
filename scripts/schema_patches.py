@@ -34,6 +34,41 @@ async def _ensure_enum(conn: AsyncConnection, type_name: str, enum_cls: type[enu
     )
 
 
+async def patch_core_profiles(conn: AsyncConnection) -> None:
+    """Aggiunge preferenze email e push sui profili già creati."""
+    table = await conn.scalar(text("SELECT to_regclass('public.core_profiles')"))
+    if table is None:
+        return
+    await conn.execute(
+        text(
+            "ALTER TABLE core_profiles "
+            "ADD COLUMN IF NOT EXISTS email_notifications_enabled "
+            "BOOLEAN NOT NULL DEFAULT true"
+        ),
+    )
+    await conn.execute(
+        text(
+            "ALTER TABLE core_profiles "
+            "ADD COLUMN IF NOT EXISTS push_notifications_enabled "
+            "BOOLEAN NOT NULL DEFAULT true"
+        ),
+    )
+    await conn.execute(
+        text(
+            "ALTER TABLE core_profiles "
+            "ADD COLUMN IF NOT EXISTS email_alert_prefs "
+            "JSONB NOT NULL DEFAULT '{}'::jsonb"
+        ),
+    )
+    await conn.execute(
+        text(
+            "ALTER TABLE core_profiles "
+            "ADD COLUMN IF NOT EXISTS push_alert_prefs "
+            "JSONB NOT NULL DEFAULT '{}'::jsonb"
+        ),
+    )
+
+
 async def patch_core_tab_groups(conn: AsyncConnection) -> None:
     """Aggiunge ``share_code`` sui TAB Group già creati."""
     table = await conn.scalar(text("SELECT to_regclass('public.core_tab_groups')"))

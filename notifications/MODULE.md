@@ -11,7 +11,8 @@ Inbox in-app + push FCM V1 (testi semplici, ottimizzazione copy in seguito).
 
 ## Env
 
-- `FCM_SERVER_KEY` — chiave server Firebase; vuota = persistenza inbox + log senza invio push
+- `FCM_SERVICE_ACCOUNT_JSON` — JSON del service account Firebase (HTTP v1); vuoto = persistenza inbox + log senza invio push
+- `FCM_PROJECT_ID` — ID progetto Firebase; vuoto = `project_id` nel JSON
 
 ## Struttura
 
