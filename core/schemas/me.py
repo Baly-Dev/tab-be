@@ -40,6 +40,10 @@ class MeProfileResponse(BaseModel):
     birth_date: date | None = None
     gender: str | None = None
     marketing_consent: bool = False
+    email_notifications_enabled: bool = True
+    push_notifications_enabled: bool = True
+    email_alert_prefs: dict[str, bool] = Field(default_factory=dict)
+    push_alert_prefs: dict[str, bool] = Field(default_factory=dict)
     residence_country: str | None = None
     residence_city: str | None = None
     office_city: str | None = None

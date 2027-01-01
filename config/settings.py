@@ -389,11 +389,16 @@ class Settings(RateLimitEnvMixin, BaseSettings):
         description="ID liste Brevo (virgola) per i contatti CRM; vuoto = tutti i contatti account.",
     )
 
-    # PUSH (FCM legacy HTTP — https://fcm.googleapis.com/fcm/send)
-    fcm_server_key: str = Field(
+    # PUSH (FCM HTTP v1 — service account JSON)
+    fcm_project_id: str = Field(
         default="",
-        validation_alias="FCM_SERVER_KEY",
-        description="Server key Firebase Cloud Messaging. Vuoto = solo log, nessun invio.",
+        validation_alias="FCM_PROJECT_ID",
+        description="ID progetto Firebase. Vuoto = usa project_id nel JSON del service account.",
+    )
+    fcm_service_account_json: str = Field(
+        default="",
+        validation_alias="FCM_SERVICE_ACCOUNT_JSON",
+        description="JSON del service account Firebase (una riga). Vuoto = solo log, nessun invio.",
     )
 
     # MEDIA / OBJECT STORAGE

@@ -20,7 +20,10 @@ from core.models.group import CoreGroup, CoreGroupMember
 from core.models.profile import CoreProfile
 from core.models.venue import CoreVenue
 from core.schemas.booking import BookingGroupMemberItem, GroupExploreItem, GroupExploreListResponse
-from core.services.bookings_service import _members_by_group_ids
+from core.services.bookings_service import (
+    _members_by_group_ids,
+    expire_stale_group_holds,
+)
 from core.services.groups_service import _held_seats, _limits
 from core.utils.connections import load_accepted_neighbor_ids
 from core.utils.cursor_pagination import clamp_limit, paginate_slice
@@ -39,6 +42,8 @@ async def list_network_public_groups(
 ) -> GroupExploreListResponse:
     """TAB aperti e pubblici ospitati da connessioni accettate."""
     moment = now if now is not None else datetime.now(UTC)
+    await expire_stale_group_holds(db, now=moment)
+    await db.commit()
     page_limit = clamp_limit(limit, default=15, maximum=30)
     neighbors = await load_accepted_neighbor_ids(db, user.id)
     host_ids = {*neighbors, user.id}

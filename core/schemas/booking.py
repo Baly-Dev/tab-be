@@ -74,6 +74,7 @@ class PastBookingItem(BaseModel):
     status: BookingStatus
     scheduled_at: datetime
     party_size: int
+    rsvp_deadline: datetime | None = None
     note: str | None = None
     is_host: bool = Field(
         default=True,

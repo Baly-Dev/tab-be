@@ -23,6 +23,15 @@ class CreateHostBookingRequest(BaseModel):
     invitee_user_ids: list[uuid.UUID] = Field(default_factory=list)
 
 
+class RebindGroupBookingRequest(BaseModel):
+    """Nuovo locale e orario per un TAB il cui hold è scaduto."""
+
+    venue_id: uuid.UUID
+    menu_id: uuid.UUID
+    scheduled_at: datetime
+    party_size: int | None = Field(default=None, ge=1, le=15)
+
+
 class ConvertBookingToGroupRequest(BaseModel):
     """Trasforma un tavolo solo in un TAB, senza creare un'altra prenotazione."""
 

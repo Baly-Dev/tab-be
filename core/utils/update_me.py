@@ -18,6 +18,11 @@ from core.models.profile import CoreProfile
 from core.models.user_interest import CoreUserInterest
 from core.schemas.me import MeResponse
 from core.schemas.me_update import UpdateMeRequest
+from core.utils.communication_prefs import (
+    EMAIL_ALERT_TYPES,
+    PUSH_ALERT_TYPES,
+    merge_alert_prefs,
+)
 from core.utils.me import build_me_response
 
 _PROFILE_PATCH_FIELDS = (
@@ -53,9 +58,20 @@ async def update_me(db: AsyncSession, user: AuthUser, body: UpdateMeRequest) -> 
         raise http_error_for_own_profile_missing()
 
     interest_ids: list[uuid.UUID] | None = payload.pop("interest_ids", None)
+    email_alert_prefs = payload.pop("email_alert_prefs", None)
+    push_alert_prefs = payload.pop("push_alert_prefs", None)
+    email_master = payload.pop("email_notifications_enabled", None)
+    push_master = payload.pop("push_notifications_enabled", None)
 
     patch = {key: payload[key] for key in _PROFILE_PATCH_FIELDS if key in payload}
     profile.apply_patch(patch)
+    _apply_alert_prefs(
+        profile,
+        email_alert_prefs=email_alert_prefs,
+        push_alert_prefs=push_alert_prefs,
+        email_master=email_master,
+        push_master=push_master,
+    )
 
     if interest_ids is not None:
         await _replace_interests(db, user.id, interest_ids)
@@ -89,3 +105,29 @@ async def _replace_interests(db: AsyncSession, user_id: uuid.UUID, interest_ids:
     for iid in interest_ids:
         db.add(CoreUserInterest(user_id=user_id, interest_id=iid))
     await db.flush()
+
+
+def _apply_alert_prefs(
+    profile: CoreProfile,
+    *,
+    email_alert_prefs: dict[str, bool] | None,
+    push_alert_prefs: dict[str, bool] | None,
+    email_master: bool | None,
+    push_master: bool | None,
+) -> None:
+    """Aggiorna mappe per tipo e allinea i flag canale."""
+    if email_alert_prefs is not None:
+        merged = merge_alert_prefs(profile.email_alert_prefs, email_alert_prefs, EMAIL_ALERT_TYPES)
+        profile.email_alert_prefs = merged
+        profile.email_notifications_enabled = any(merged.values())
+    elif email_master is not None:
+        profile.email_notifications_enabled = email_master
+        profile.email_alert_prefs = {key: email_master for key in EMAIL_ALERT_TYPES}
+
+    if push_alert_prefs is not None:
+        merged = merge_alert_prefs(profile.push_alert_prefs, push_alert_prefs, PUSH_ALERT_TYPES)
+        profile.push_alert_prefs = merged
+        profile.push_notifications_enabled = any(merged.values())
+    elif push_master is not None:
+        profile.push_notifications_enabled = push_master
+        profile.push_alert_prefs = {key: push_master for key in PUSH_ALERT_TYPES}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth.models.user import AuthUser
@@ -22,10 +22,12 @@ from config.constants import (
 )
 from core.errors.booking_errors import (
     http_error_booking_capacity,
+    http_error_booking_cutoff,
     http_error_booking_menu,
     http_error_booking_not_cancellable,
     http_error_booking_not_found,
     http_error_booking_party,
+    http_error_booking_rebind,
     http_error_booking_window,
 )
 from core.errors.venue_errors import http_error_venue_not_found
@@ -41,8 +43,9 @@ from core.schemas.booking import (
     PastBookingItem,
     PastBookingListResponse,
 )
-from core.schemas.booking_create import CreateHostBookingRequest
+from core.schemas.booking_create import CreateHostBookingRequest, RebindGroupBookingRequest
 from core.utils.booking_conflicts import assert_booking_allowed, assert_invitees_allowed
+from core.utils.rsvp_hold import rsvp_deadline_for, venue_cutoff_at
 from core.utils.cursor_pagination import paginate_slice
 
 BookingListScope = str  # "all" | "solo" | "group"
@@ -152,6 +155,16 @@ async def list_open_host_bookings(
 ) -> PastBookingListResponse:
     """Prenotazioni future aperte come host o come membro di gruppo."""
     moment = now if now is not None else datetime.now(UTC)
+    await expire_stale_group_holds(db, now=moment)
+    await db.commit()
+    open_or_rebind = or_(
+        CoreBooking.status.in_(OPEN_BOOKING_STATUSES),
+        and_(
+            CoreBooking.status == BookingStatus.CANCELLED,
+            CoreBooking.party_kind == PartyKind.GROUP,
+            CoreGroup.status == GroupStatus.OPEN,
+        ),
+    )
     host_rows = (
         await db.execute(
             select(CoreBooking, CoreVenue, CoreGroup)
@@ -160,7 +173,7 @@ async def list_open_host_bookings(
             .where(
                 CoreBooking.host_user_id == user.id,
                 CoreBooking.scheduled_at > moment,
-                CoreBooking.status.in_(OPEN_BOOKING_STATUSES),
+                open_or_rebind,
             )
         )
     ).all()
@@ -173,7 +186,7 @@ async def list_open_host_bookings(
             .where(
                 CoreGroupMember.user_id == user.id,
                 CoreBooking.scheduled_at > moment,
-                CoreBooking.status.in_(OPEN_BOOKING_STATUSES),
+                open_or_rebind,
             )
         )
     ).all()
@@ -225,6 +238,9 @@ async def create_host_booking(
         scheduled = scheduled.replace(tzinfo=UTC)
     if scheduled.astimezone(UTC) <= moment.astimezone(UTC):
         raise http_error_booking_window()
+    deadline = rsvp_deadline_for(scheduled.astimezone(UTC), moment.astimezone(UTC))
+    if deadline is None:
+        raise http_error_booking_cutoff()
     await assert_booking_allowed(
         db,
         user.id,
@@ -267,6 +283,7 @@ async def create_host_booking(
         ),
         scheduled_at=scheduled,
         party_size=needed,
+        rsvp_deadline=deadline if body.party_kind == PartyKind.GROUP else None,
     )
     db.add(booking)
     await db.flush()
@@ -321,11 +338,46 @@ CANCELLABLE_STATUSES = (
 )
 
 
+async def expire_stale_group_holds(
+    db: AsyncSession,
+    *,
+    now: datetime,
+) -> None:
+    """Libera i coperti dei TAB draft il cui hold o cutoff è scaduto."""
+    moment = now.astimezone(UTC) if now.tzinfo else now.replace(tzinfo=UTC)
+    rows = list(
+        (
+            await db.scalars(
+                select(CoreBooking).where(
+                    CoreBooking.party_kind == PartyKind.GROUP,
+                    CoreBooking.status == BookingStatus.DRAFT,
+                )
+            )
+        ).all()
+    )
+    for booking in rows:
+        scheduled = booking.scheduled_at
+        if scheduled.tzinfo is None:
+            scheduled = scheduled.replace(tzinfo=UTC)
+        deadline = booking.rsvp_deadline
+        if deadline is not None and deadline.tzinfo is None:
+            deadline = deadline.replace(tzinfo=UTC)
+        past_hold = deadline is not None and deadline <= moment
+        past_cutoff = moment >= venue_cutoff_at(scheduled)
+        if past_hold or past_cutoff:
+            booking.cancel()
+    await db.flush()
+
+
 async def release_group_booking_if_ready(
     db: AsyncSession,
     group: CoreGroup,
+    *,
+    now: datetime | None = None,
 ) -> None:
-    """Manda il tavolo al locale solo se ogni invito è accettato."""
+    """Manda il tavolo al locale solo se ogni invito è accettato prima del cutoff."""
+    moment = now if now is not None else datetime.now(UTC)
+    await expire_stale_group_holds(db, now=moment)
     invites = list(
         (
             await db.scalars(
@@ -338,6 +390,13 @@ async def release_group_booking_if_ready(
         return
     booking = await db.get(CoreBooking, group.booking_id)
     if booking is None or booking.status != BookingStatus.DRAFT:
+        return
+    scheduled = booking.scheduled_at
+    if scheduled.tzinfo is None:
+        scheduled = scheduled.replace(tzinfo=UTC)
+    if moment.astimezone(UTC) >= venue_cutoff_at(scheduled.astimezone(UTC)):
+        booking.cancel()
+        await db.flush()
         return
     booking.confirm()
     await db.flush()
@@ -373,6 +432,65 @@ async def cancel_host_booking(
     group = await db.scalar(
         select(CoreGroup).where(CoreGroup.booking_id == booking.id),
     )
+    return _item(booking, venue, group)
+
+
+async def rebind_group_booking(
+    db: AsyncSession,
+    user: AuthUser,
+    booking_id: object,
+    body: RebindGroupBookingRequest,
+    *,
+    now: datetime | None = None,
+) -> HostBookingItem:
+    """Nuovo locale dopo uno hold scaduto. Il roster del TAB resta."""
+    moment = now if now is not None else datetime.now(UTC)
+    await expire_stale_group_holds(db, now=moment)
+    booking = await db.get(CoreBooking, booking_id)
+    if booking is None or booking.host_user_id != user.id:
+        raise http_error_booking_not_found()
+    group = await db.scalar(select(CoreGroup).where(CoreGroup.booking_id == booking.id))
+    if (
+        group is None
+        or group.status != GroupStatus.OPEN
+        or booking.party_kind != PartyKind.GROUP
+        or booking.status != BookingStatus.CANCELLED
+    ):
+        raise http_error_booking_rebind()
+    venue = await db.get(CoreVenue, body.venue_id)
+    if venue is None or venue.status != VenueStatus.PUBLISHED:
+        raise http_error_venue_not_found()
+    menu = await _menu_for_booking(db, venue, body.menu_id)
+    if menu is None:
+        raise http_error_booking_menu()
+    scheduled = body.scheduled_at
+    if scheduled.tzinfo is None:
+        scheduled = scheduled.replace(tzinfo=UTC)
+    if scheduled.astimezone(UTC) <= moment.astimezone(UTC):
+        raise http_error_booking_window()
+    deadline = rsvp_deadline_for(scheduled.astimezone(UTC), moment.astimezone(UTC))
+    if deadline is None:
+        raise http_error_booking_cutoff()
+    needed = body.party_size if body.party_size is not None else int(booking.party_size)
+    if needed < 1:
+        raise http_error_booking_party()
+    await assert_booking_allowed(
+        db,
+        user.id,
+        venue_id=venue.id,
+        menu_id=menu.id,
+        scheduled_at=scheduled,
+        now=moment,
+    )
+    booking.venue_id = venue.id
+    booking.menu_id = menu.id
+    booking.scheduled_at = scheduled
+    booking.party_size = needed
+    booking.rsvp_deadline = deadline
+    booking.status = BookingStatus.DRAFT
+    await db.commit()
+    await db.refresh(booking)
+    await db.refresh(group)
     return _item(booking, venue, group)
 
 
@@ -505,6 +623,7 @@ def _item(
         status=booking.status,
         scheduled_at=booking.scheduled_at,
         party_size=int(booking.party_size),
+        rsvp_deadline=booking.rsvp_deadline,
         note=booking.note,
         is_host=is_host,
         invite_pending=invite_pending,

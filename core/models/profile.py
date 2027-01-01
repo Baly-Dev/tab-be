@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, SmallInteger, Text, text
-from sqlalchemy.dialects.postgresql import ENUM, UUID
+from sqlalchemy.dialects.postgresql import ENUM, JSONB, UUID
 from sqlalchemy.sql import func
 
 from config.constants import VenuePriceBand
@@ -38,6 +38,10 @@ _PATCHABLE_FIELDS: frozenset[str] = frozenset(
         "current_job_position",
         "linkedin_url",
         "marketing_consent",
+        "email_notifications_enabled",
+        "push_notifications_enabled",
+        "email_alert_prefs",
+        "push_alert_prefs",
         "preferred_cuisine",
         "preferred_price_band",
         "max_distance_meters",
@@ -63,6 +67,30 @@ class CoreProfile(Base):
     birth_date = Column(Date, nullable=True)
     gender = Column(Text, nullable=True)
     marketing_consent = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    email_notifications_enabled = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("true"),
+    )
+    push_notifications_enabled = Column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("true"),
+    )
+    email_alert_prefs = Column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
+    push_alert_prefs = Column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
     residence_country = Column(Text, nullable=True)
     residence_city = Column(Text, nullable=True)
     office_city = Column(Text, nullable=True)

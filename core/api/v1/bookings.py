@@ -21,6 +21,7 @@ from core.schemas.booking_create import (
     GroupCapacityItem,
     InviteGroupMembersRequest,
     JoinGroupRequest,
+    RebindGroupBookingRequest,
     RemoveGroupMemberRequest,
     UpdateGroupVisibilityRequest,
 )
@@ -30,6 +31,7 @@ from core.services.bookings_service import (
     create_host_booking,
     list_open_host_bookings,
     list_past_host_bookings,
+    rebind_group_booking,
 )
 from core.services.groups_explore_service import list_network_public_groups
 from core.services.groups_service import (
@@ -511,6 +513,37 @@ async def post_leave_group_booking(
             detail={
                 "code": "internal_error",
                 "message": "Unable to leave group",
+            },
+        ) from exc
+
+
+@router.post(
+    "/me/bookings/{booking_id}/rebind",
+    response_model=HostBookingItem,
+    summary="Cambia locale dopo uno hold scaduto",
+    responses={
+        401: {"description": "Non autenticato"},
+        404: {"description": "Prenotazione assente"},
+        422: {"description": "Hold ancora attivo o orario troppo vicino"},
+    },
+)
+async def post_rebind_booking(
+    booking_id: uuid.UUID,
+    body: RebindGroupBookingRequest,
+    user: AuthenticatedUser,
+    db: AsyncSession = Depends(get_async_db),
+) -> HostBookingItem:
+    """Riassegna venue e orario a un TAB il cui hold è scaduto."""
+    try:
+        return await rebind_group_booking(db, user, booking_id, body)
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "code": "internal_error",
+                "message": "Unable to rebind booking",
             },
         ) from exc
 

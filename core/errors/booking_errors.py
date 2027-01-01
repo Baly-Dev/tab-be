@@ -5,6 +5,28 @@ from __future__ import annotations
 from fastapi import HTTPException, status
 
 
+def http_error_booking_cutoff() -> HTTPException:
+    """422 quando lo slot è troppo vicino all'orario del pranzo."""
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail={
+            "code": "catalog.booking.cutoff",
+            "message": "This time is no longer available",
+        },
+    )
+
+
+def http_error_booking_rebind() -> HTTPException:
+    """422 quando il TAB non può cambiare locale."""
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail={
+            "code": "catalog.booking.rebind",
+            "message": "This TAB cannot pick a new restaurant",
+        },
+    )
+
+
 def http_error_booking_window() -> HTTPException:
     """422 quando l'orario non è prenotabile."""
     return HTTPException(

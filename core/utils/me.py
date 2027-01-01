@@ -24,6 +24,10 @@ from core.schemas.me import (
     MeProfileResponse,
     MeResponse,
 )
+from core.utils.communication_prefs import (
+    resolve_email_alert_prefs,
+    resolve_push_alert_prefs,
+)
 from core.utils.roles import load_user_roles
 from services.storage import public_asset_url
 
@@ -87,12 +91,18 @@ async def build_me_response(db: AsyncSession, user: AuthUser) -> MeResponse:
 
 def _profile_to_schema(row: CoreProfile) -> MeProfileResponse:
     """Mappa riga ORM → schema API."""
+    email_prefs = resolve_email_alert_prefs(row)
+    push_prefs = resolve_push_alert_prefs(row)
     return MeProfileResponse(
         first_name=str(row.first_name),
         last_name=str(row.last_name),
         birth_date=row.birth_date,
         gender=row.gender,
         marketing_consent=bool(row.marketing_consent),
+        email_notifications_enabled=any(email_prefs.values()),
+        push_notifications_enabled=any(push_prefs.values()),
+        email_alert_prefs=email_prefs,
+        push_alert_prefs=push_prefs,
         residence_country=row.residence_country,
         residence_city=row.residence_city,
         office_city=row.office_city,
